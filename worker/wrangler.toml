@@ -1,0 +1,11 @@
+name = "the-peasant-game-rooms"
+main = "worker.js"
+compatibility_date = "2026-12-21"
+
+[[durable_objects.bindings]]
+name = "GAME_ROOMS"
+class_name = "GameRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]
