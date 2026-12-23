@@ -4,7 +4,7 @@ import { mustAct } from '../engine/auto.js';
 import { store } from '../ui/dom.js';
 const KEY = 'tpg.local';
 
-export const savedLocal = () => { const s = store.get(KEY); return s?.state?.v === 1 && s.state.phase !== 'over' ? s : null; };
+export const savedLocal = () => { const s = store.get(KEY); return s?.state?.v === 2 && s.state.phase !== 'over' ? s : null; };
 
 export class LocalGame {
   constructor({ setup, saved }) {

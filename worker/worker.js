@@ -4,7 +4,7 @@
 // Hidden cards never leave the server except to their owner.
 
 import { DurableObject } from 'cloudflare:workers';
-import { MODES, COLOURS } from '../public/js/engine/config.js';
+import { MODES, COLOURS, MAX_PLAYERS } from '../public/js/engine/config.js';
 import { createGame, apply, viewFor, redact, shuffle, secureRandom, RuleError } from '../public/js/engine/rules.js';
 import { autoAction, mustAct } from '../public/js/engine/auto.js';
 
@@ -56,7 +56,7 @@ export class Room extends DurableObject {
     this.data = {
       code, roomName: text(b.roomName, 30) || 'A Peasant Gathering',
       mode: Object.hasOwn(MODES, b.mode) ? b.mode : 'peasant',
-      max: Math.min(6, Math.max(2, Math.floor(Number(b.max)) || 4)),
+      max: Math.min(MAX_PLAYERS, Math.max(2, Math.floor(Number(b.max)) || 4)),
       status: 'lobby', players: [], host: null, game: null,
     };
     return this.seat(text(b.name, 20));

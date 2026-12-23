@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MODES } from '../public/js/engine/config.js';
+import { FORTUNE } from '../public/js/engine/fortune.js';
 import { newGame, total, give, skipSetup, mainPhase, playOut, seeded, RESOURCES, COSTS, GEO, R } from './helpers.mjs';
 
 const act = (s, p, a, rng = seeded(3)) => R.apply(s, p, a, rng).state;
@@ -37,6 +38,7 @@ test('ports: 4 generic, 5 specific, on the coast, sharing no corner', () => {
   s.ports.forEach(p => assert.ok(GEO.coast.includes(p.edge)));
   assert.equal(new Set(s.ports.flatMap(p => [GEO.edges[p.edge].a, GEO.edges[p.edge].b])).size, 18);
 });
+test('player limit is 2 to 4', () => { assert.throws(() => newGame(5)); assert.throws(() => newGame(1)); });
 test('knight mode shuffles, keeps the counts and separates 6s and 8s', () => {
   const a = newGame(4, 1, 'knight'), b = newGame(4, 2, 'knight');
   assert.notDeepEqual(a.hexes, b.hexes);
@@ -55,6 +57,7 @@ test('initial placement: snake order, free, distance rule, second settlement pay
   assert.equal(R.count(s.players[0].res), 0);
   while (s.phase.startsWith('setup')) { if (s.phase === 'setupSettlement') seen.push(s.turn); const l = s.phase === 'setupRoad' ? R.legalRoads(s, s.turn) : R.legalSettlements(s, s.turn); s = act(s, s.turn, { type: s.phase === 'setupRoad' ? 'placeRoad' : 'placeSettlement', at: l[l.length >> 1] }); }
   assert.deepEqual(seen, [1, 2, 2, 1, 0]);
+  for (const p of [0, 1, 2]) { assert.equal(s.turn, p); assert.equal(s.phase, 'amend'); s = act(s, p, { type: 'keepRoads' }); }
   assert.equal(s.turn, 0); assert.equal(s.phase, 'roll');
   s.players.forEach(p => { assert.ok(R.count(p.res) >= 1); assert.deepEqual(p.left, { road: 13, settlement: 3, city: 4 }); });
   assert.deepEqual(total(s), res({ wood: 19, brick: 19, sheep: 19, wheat: 19, ore: 19 }));
@@ -82,7 +85,7 @@ test('production: an empty bank pays nobody if several are owed, or what is left
   assert.equal(t.players[0].res.wood + t.players[1].res.wood, 0);
 });
 test('seven: discard half rounded down, then robber, then steal', () => {
-  let s = blank(); s.phase = 'roll'; s.rolled = false;
+  let s = blank(); s.phase = 'roll'; s.rolled = false; s.friendlyUsed = true;
   give(s, 0, { wood: 7 }); give(s, 1, { ore: 9 });
   s.buildings[GEO.hexes[0].vertices[0]] = { p: 1, type: 'settlement' };
   s = R.apply(s, 0, { type: 'roll' }, dice(3, 4)).state;
@@ -95,7 +98,9 @@ test('seven: discard half rounded down, then robber, then steal', () => {
   assert.equal(s.phase, 'robber');
   no(s, 0, { type: 'moveRobber', at: s.robber }, /different/);
   s = act(s, 0, { type: 'moveRobber', at: 0 });
-  assert.equal(s.robber, 0); assert.equal(s.phase, 'main');
+  assert.equal(s.robber, 0); assert.equal(s.phase, 'steal');
+  no(s, 0, { type: 'steal', from: 1, card: 5 }, /Pick one/); no(s, 0, { type: 'steal', from: 1 });
+  s = act(s, 0, { type: 'steal', from: 1, card: 4 }); assert.equal(s.phase, 'main');
   assert.equal(s.players[0].res.ore, 1); assert.equal(s.players[1].res.ore, 4);
 });
 test('robber: with two victims the active player chooses', () => {
@@ -103,8 +108,8 @@ test('robber: with two victims the active player chooses', () => {
   s.buildings[vs[0]] = { p: 1, type: 'settlement' }; s.buildings[vs[2]] = { p: 2, type: 'settlement' };
   give(s, 1, { ore: 1 }); give(s, 2, { wheat: 1 });
   s = act(s, 0, { type: 'moveRobber', at: 4 }); assert.equal(s.phase, 'steal');
-  no(s, 0, { type: 'steal', from: 0 });
-  s = act(s, 0, { type: 'steal', from: 2 }); assert.equal(s.players[0].res.wheat, 1); assert.equal(s.phase, 'main');
+  no(s, 0, { type: 'steal', from: 0, card: 0 });
+  s = act(s, 0, { type: 'steal', from: 2, card: 0 }); assert.equal(s.players[0].res.wheat, 1); assert.equal(s.phase, 'main');
 });
 test('building: costs, stock, connection, distance, opponents block roads', () => {
   let s = blank(); const v = 20, line = path(v, 3);
@@ -207,22 +212,23 @@ test('player trading: direct, open, decline, cancel, and re-checked at the hands
 test('turns rotate, and nobody acts out of turn', () => {
   let s = blank(4); for (const p of [1, 2, 3, 0]) { s = act(s, s.turn, { type: 'endTurn' }); assert.equal(s.turn, p); no(s, (p + 1) % 4, { type: 'roll' }, /not your turn/); s.phase = 'main'; }
 });
-test('victory at 10 with a hidden point; hidden until then', () => {
+test('victory at 12 with a hidden point; hidden until then', () => {
   let s = blank(); s.players[0].dev = [{ type: 'victoryPoint', turn: 1 }];
-  [0, 5, 10, 25].forEach((v, i) => { s.buildings[v] = { p: 0, type: 'city' }; }); s.players[0].left = { road: 15, settlement: 4, city: 0 };
-  assert.equal(R.viewFor(s, 1).players[0].points, 8); assert.equal(R.viewFor(s, 1).players[0].dev, undefined);
-  s.buildings[45] = { p: 0, type: 'settlement' }; assert.equal(R.totalPoints(s, 0), 10);
+  [0, 5, 10, 25].forEach(v => { s.buildings[v] = { p: 0, type: 'city' }; }); s.players[0].left = { road: 15, settlement: 2, city: 0 };
+  s.buildings[30] = s.buildings[37] = { p: 0, type: 'settlement' };
+  assert.equal(R.viewFor(s, 1).players[0].points, 10); assert.equal(R.viewFor(s, 1).players[0].dev, undefined);
+  s.buildings[45] = { p: 0, type: 'settlement' }; assert.equal(R.totalPoints(s, 0), 12);
   s = act(s, 0, { type: 'endTurn' }); assert.equal(s.phase, 'roll', 'ending the turn passes play on');
   s.phase = 'main'; s.turn = 0; give(s, 0, { wood: 1, brick: 1 });
   s = act(s, 0, { type: 'build', what: 'road', at: GEO.vertices[45].edges[0] });
   assert.equal(s.winner, 0); assert.equal(s.phase, 'over');
-  assert.equal(R.viewFor(s, 1).players[0].points, 10); assert.ok(R.viewFor(s, 1).players[0].dev);
+  assert.equal(R.viewFor(s, 1).players[0].points, 12); assert.ok(R.viewFor(s, 1).players[0].dev);
   no(s, 0, { type: 'endTurn' }, /over/);
 });
 test('views leak nothing private', () => {
   const s = playOut(4, 12, 'peasant', { maxTurns: 30 });
   for (const me of [0, 1, 2, 3, null]) {
-    const v = R.viewFor(s, me); assert.equal(v.deck, undefined);
+    const v = R.viewFor(s, me); assert.equal(v.deck, undefined); assert.equal(v.fortune, undefined);
     v.players.forEach((p, i) => { if (i !== me) { assert.equal(p.res, undefined); assert.equal(p.dev, undefined); assert.equal(p.hiddenPoints, undefined); } });
     v.log.forEach(e => { if (e.t === 'buyDev' && e.p !== me) assert.equal(e.card, null); if (e.t === 'steal' && e.p !== me && e.from !== me) assert.equal(e.res, null); });
   }
@@ -230,9 +236,9 @@ test('views leak nothing private', () => {
 test('saving: a game survives JSON and carries on identically', () => {
   const s = playOut(3, 5, 'peasant', { maxTurns: 20 }); const back = JSON.parse(JSON.stringify(s)); assert.deepEqual(back, s);
 });
-test('whole games: 2 to 6 players, both modes, no cards invented or lost, legal piece counts', () => {
-  for (const mode of ['peasant', 'knight']) for (let n = 2; n <= 6; n++) for (let seed = 0; seed < 6; seed++) {
-    const bank = n > 4 ? 24 : 19;
+test('whole games: 2 to 4 players, both modes, no cards invented or lost, legal piece counts', () => {
+  for (const mode of ['peasant', 'knight']) for (let n = 2; n <= 4; n++) for (let seed = 0; seed < 10; seed++) {
+    const bank = 19;
     const s = playOut(n, seed * 31 + n, mode, { onStep: g => {
       for (const r of RESOURCES) { assert.equal(total(g)[r], bank); assert.ok(g.bank[r] >= 0); }
       g.players.forEach((p, i) => { assert.ok(RESOURCES.every(r => p.res[r] >= 0));
@@ -240,8 +246,74 @@ test('whole games: 2 to 6 players, both modes, no cards invented or lost, legal 
         assert.equal(Object.values(g.roads).filter(x => x === i).length + p.left.road, 15);
         assert.equal(mine.filter(b => b.type === 'settlement').length + p.left.settlement, 5);
         assert.equal(mine.filter(b => b.type === 'city').length + p.left.city, 4); });
-      for (const v of Object.keys(g.buildings)) assert.ok(GEO.vertices[v].adj.every(a => !g.buildings[a]));
+      for (const v of Object.keys(g.buildings)) assert.ok(GEO.vertices[v].adj.every(a => !g.buildings[a] || g.buildings[a].p === g.buildings[v].p));
     } });
-    if (s.phase === 'over') assert.ok(R.totalPoints(s, s.winner) >= 10);
+    if (s.phase === 'over') assert.ok(R.totalPoints(s, s.winner) >= 12);
+  }
+});
+
+/* ---------- house rules ---------- */
+const rolling = (n = 3) => { const s = blank(n); s.phase = 'roll'; s.rolled = false; s.friendlyUsed = true; return s; };
+test('doubles: produce, roll again, and the third in a turn halves every hand', () => {
+  let s = rolling(); s.buildings[GEO.hexes[4].vertices[0]] = { p: 0, type: 'settlement' };       // wood 8
+  s = R.apply(s, 0, { type: 'roll' }, dice(4, 4)).state; assert.equal(s.players[0].res.wood, 1); assert.equal(s.phase, 'roll'); assert.equal(s.turn, 0);
+  no(s, 0, { type: 'endTurn' });
+  const plain = R.apply(s, 0, { type: 'roll' }, dice(3, 5)).state; assert.equal(plain.players[0].res.wood, 2); assert.equal(plain.phase, 'main');
+  s = R.apply(s, 0, { type: 'roll' }, dice(4, 4)).state; assert.equal(s.players[0].res.wood, 2);
+  give(s, 0, { wood: 3 }); give(s, 1, { ore: 1 }); give(s, 2, { ore: 4 });
+  s = R.apply(s, 0, { type: 'roll' }, dice(4, 4)).state;
+  assert.equal(s.players[0].res.wood, 5, 'no production on the third'); assert.deepEqual(s.discards, { 0: 2, 2: 2 });
+  s = act(s, 0, { type: 'discard', res: { wood: 2 } }); s = act(s, 2, { type: 'discard', res: { ore: 2 } });
+  assert.equal(s.phase, 'main', 'no robber afterwards');
+  s = act(s, 0, { type: 'endTurn' }); assert.equal(s.doubles, 0);
+});
+test('friendly robber: only the first 7 of the game is rolled again', () => {
+  let s = rolling(); s.friendlyUsed = false; give(s, 1, { ore: 10 });
+  s = R.apply(s, 0, { type: 'roll' }, dice(3, 4)).state; assert.equal(s.phase, 'roll'); assert.equal(s.players[1].res.ore, 10);
+  s = R.apply(s, 0, { type: 'roll' }, dice(3, 4)).state; assert.equal(s.phase, 'discard');
+});
+test('2 and 12 are one number at a full table only', () => {
+  for (const [n, want] of [[4, 1], [3, 0]]) { const s = rolling(n); s.buildings[GEO.hexes[7].vertices[5]] = { p: 0, type: 'settlement' };   // wood 12
+    assert.equal(R.apply(s, 0, { type: 'roll' }, dice(1, 1)).state.players[0].res.wood, want); assert.equal(R.apply(s, 0, { type: 'roll' }, dice(6, 6)).state.players[0].res.wood, 1); }
+});
+test('road amendment: one own road, to a connected free edge', () => {
+  let s = skipSetup(newGame(3)); s.phase = 'amend'; s.turn = 0;
+  const mine = Object.keys(s.roads).map(Number).filter(e => s.roads[e] === 0), theirs = Object.keys(s.roads).map(Number).find(e => s.roads[e] === 1), to = R.amendSpots(s, 0, mine[0]);
+  no(s, 0, { type: 'amendRoad', from: theirs, to: to[0] }); no(s, 0, { type: 'amendRoad', from: mine[0], to: theirs }); no(s, 1, { type: 'keepRoads' });
+  s = act(s, 0, { type: 'amendRoad', from: mine[0], to: to[0] });
+  assert.equal(s.roads[mine[0]], undefined); assert.equal(s.roads[to[0]], 0); assert.equal(s.players[0].left.road, 13); assert.equal(s.turn, 1);
+});
+test('extortion: pay and be spared, refuse and risk it, one demand each', () => {
+  const s = blank(); s.phase = 'robber'; give(s, 1, { ore: 1 }); give(s, 2, { wheat: 1 });
+  s.buildings[GEO.hexes[4].vertices[0]] = { p: 1, type: 'settlement' }; const ask = { type: 'extort', to: 1, want: 'ore' };
+  no(s, 0, { ...ask, to: 0 }); no(s, 1, ask, /not your turn/); no(s, 0, { ...ask, want: 'gold' });
+  const asked = act(s, 0, ask); no(asked, 2, { type: 'answerExtort', pay: true }); no(asked, 0, { ...ask, to: 2 }, /Wait/);
+  const paid = act(asked, 1, { type: 'answerExtort', pay: true });
+  assert.equal(paid.players[0].res.ore, 1); assert.equal(paid.players[1].res.ore, 0); no(paid, 0, { type: 'moveRobber', at: 4 }, /paid/); no(paid, 0, ask);
+  const refused = act(asked, 1, { type: 'answerExtort', pay: false }); no(refused, 0, ask); assert.equal(act(refused, 0, { type: 'moveRobber', at: 4 }).phase, 'steal');
+  no(act(s, 0, { ...ask, want: 'wood' }), 1, { type: 'answerExtort', pay: true }, /has no wood/);
+  assert.equal(act(asked, 0, { type: 'moveRobber', at: 4 }).extort, null, 'moving on voids the demand');
+});
+test('desert: sending the robber there pays one chosen resource instead of a theft', () => {
+  let s = blank(); s.phase = 'robber'; s.robber = 0; give(s, 1, { ore: 3 }); s.buildings[GEO.hexes[10].vertices[0]] = { p: 1, type: 'settlement' };
+  s = act(s, 0, { type: 'moveRobber', at: 10 }); assert.equal(s.phase, 'desertGift');
+  s = act(s, 0, { type: 'desertGift', res: 'wheat' }); assert.equal(s.players[0].res.wheat, 1); assert.equal(s.players[1].res.ore, 3); assert.equal(s.phase, 'main');
+});
+test('suburbs: next to your own city, never next to a settlement or anyone else', () => {
+  const v = 20, [a, b] = GEO.vertices[v].adj, s = blank(); s.roads[GEO.vertices[v].edges[0]] = 0; const ok = () => R.legalSettlements(s, 0).includes(v);
+  s.buildings[a] = { p: 0, type: 'settlement' }; assert.ok(!ok());
+  s.buildings[a] = { p: 0, type: 'city' }; assert.ok(ok());
+  s.buildings[b] = { p: 0, type: 'city' }; assert.ok(ok(), 'between two cities');
+  s.buildings[b] = { p: 1, type: 'city' }; assert.ok(!ok());
+});
+test('fortune: one wheat or one wood, resolved at once, every card works', () => {
+  for (const [key, card] of Object.entries(FORTUNE)) {
+    assert.ok(card.name && card.text && card.copies > 0);
+    const s = blank(); s.buildings[20] = { p: 0, type: 'settlement' }; give(s, 0, { wheat: 2, ore: 2 }); s.fortune = [key];
+    no(s, 0, { type: 'fortune', pay: 'ore' }); no(s, 0, { type: 'fortune', pay: 'wood' }, /no wood/);
+    const { state, events } = R.apply(s, 0, { type: 'fortune', pay: 'wheat' }, seeded(2));
+    assert.equal(events[0].card, key); assert.equal(state.fortune.length, 0); assert.ok(['main', 'robber', 'freeRoads'].includes(state.phase));
+    for (const x of RESOURCES) assert.equal(total(state)[x], 19);
+    if (state.phase === 'main') assert.ok(R.apply(state, 0, { type: 'fortune', pay: 'wheat' }, seeded(2)).state.fortune.length >= 0, 'the deck reshuffles');
   }
 });

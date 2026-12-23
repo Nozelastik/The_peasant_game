@@ -1,7 +1,7 @@
 // Everything before the game: title, proclamation, setup, lobby.
 import { h, fill, $, sleep, reduced, store, complain, toast, popup } from './dom.js';
 import { url, paint } from './assets.js';
-import { MODES, COLOURS } from '../engine/config.js';
+import { MODES, COLOURS, MAX_PLAYERS } from '../engine/config.js';
 import { NARRATION, DEFAULT_NAMES, DEFAULT_ROOM } from '../flavour.js';
 import { music, stopNow, speak, duck, soundOn, setSound } from './sound.js';
 import { LocalGame, savedLocal } from '../net/local.js';
@@ -12,7 +12,7 @@ const soundButton = () => { const b = h('button.plain.corner', { type: 'button',
 
 export function titleScreen(app, next) {
   music();
-  app.replaceChildren(h('section.title-screen', backdrop('backgrounds/peasant game intro image'), h('div.title-copy', h('h1', 'THE PEASANT GAME'), h('p', '1774. The harvest failed. The lords did not notice.'), h('button.primary.huge', { type: 'button', onclick: next }, 'Hear the proclamation')), soundButton()));
+  app.replaceChildren(h('section.title-screen', backdrop('backgrounds/peasant game intro image'), h('div.title-copy', h('div', h('p', '1774. The harvest failed. The lords did not notice.'), h('h1', 'THE PEASANT GAME')), h('button.primary.huge', { type: 'button', onclick: next }, 'Hear the proclamation')), soundButton()));
 }
 
 export function proclamation(app, next) {
@@ -42,9 +42,9 @@ export function proclamation(app, next) {
 export function setupScreen(app, { start, back, code }) {
   music('intro');
   const memo = store.get('tpg.setup') || {};
-  let tab = code ? 'join' : 'create', where = memo.where || 'online', count = memo.count || 4;
-  const names = Array.from({ length: 6 }, (_, i) => memo.names?.[i] || DEFAULT_NAMES[i]);
-  let online = { name: memo.name || '', room: memo.room || DEFAULT_ROOM, max: memo.max || 6, mode: memo.mode || 'peasant', hide: memo.hide !== false };
+  let tab = code ? 'join' : 'create', where = memo.where || 'online', count = Math.min(memo.count || 4, MAX_PLAYERS);
+  const names = Array.from({ length: MAX_PLAYERS }, (_, i) => memo.names?.[i] || DEFAULT_NAMES[i]);
+  let online = { name: memo.name || '', room: memo.room || DEFAULT_ROOM, max: Math.min(memo.max || MAX_PLAYERS, MAX_PLAYERS), mode: memo.mode || 'peasant', hide: memo.hide !== false };
   const save = () => store.set('tpg.setup', { ...online, where, count, names });
   const body = h('div.sheet-body');
   const field = (label, input, note) => h('label.field', h('span', label), input, note && h('small', note));
@@ -57,7 +57,7 @@ export function setupScreen(app, { start, back, code }) {
     if (tab === 'create') {
       kids.push(choice('Where', where, [['online', 'Online', 'Friends join with a code'], ['local', 'One screen', 'Pass and play, works offline']], v => { where = v; }));
       if (where === 'online') kids.push(field('Your name', input('name', 20, { placeholder: DEFAULT_NAMES[0], autocomplete: 'nickname' })), field('Room name', input('room', 30)));
-      kids.push(field(where === 'online' ? 'Maximum number of players' : 'Number of players', h('div.numbers', { role: 'radiogroup', 'aria-label': 'Players' }, [2, 3, 4, 5, 6].map(n => h('label', h('input', { type: 'radio', name: 'n', checked: n === (where === 'online' ? online.max : count), onchange: () => { if (where === 'online') online.max = n; else count = n; save(); draw(); } }), h('span', String(n)))))));
+      kids.push(field(where === 'online' ? 'Maximum number of players' : 'Number of players', h('div.numbers', { role: 'radiogroup', 'aria-label': 'Players' }, Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => i + 2).map(n => h('label', h('input', { type: 'radio', name: 'n', checked: n === (where === 'online' ? online.max : count), onchange: () => { if (where === 'online') online.max = n; else count = n; save(); draw(); } }), h('span', String(n)))))));
       if (where === 'local') kids.push(h('div.names', Array.from({ length: count }, (_, i) => h('label', { style: paint(COLOURS[i]) }, h('img', { src: url(`players/${COLOURS[i]}`), alt: '' }), h('input', { type: 'text', maxLength: 20, value: names[i], 'aria-label': `Name of player ${i + 1}`, oninput: e => { names[i] = e.target.value; } })))));
       kids.push(choice('Game mode', online.mode, Object.entries(MODES).map(([k, m]) => [k, m.name, m.blurb]), v => { online.mode = v; }));
       if (where === 'local') kids.push(h('label.check', h('input', { type: 'checkbox', checked: online.hide, onchange: e => { online.hide = e.target.checked; save(); } }), 'Hide the cards when the screen changes hands'));

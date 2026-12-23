@@ -9,10 +9,12 @@
 
 import { fly, miniCards } from './ui/cards.js';
 import { sfx } from './ui/sound.js';
-import { sleep, popup, h } from './ui/dom.js';
+import { sleep as rest, reduced, popup, h } from './ui/dom.js';
 import { card } from './ui/cards.js';
 import { AWARD, DEV, RES_NAME } from './flavour.js';
+import { FORTUNE } from './engine/fortune.js';
 
+const sleep = ms => rest(reduced() ? 40 : ms);      // no waiting for animations that do not play
 const each = (res, max, f) => { let i = 0; for (const [r, n] of Object.entries(res)) for (let k = 0; k < Math.min(n, max); k++) f(r, i++); return i; };
 const spend = (t, p, res) => { sfx('card'); each(res, 4, (r, i) => fly({ from: t.place(p, 'res', r), to: t.bank, face: r, delay: i * 60, ms: 460, size: 56, endSize: 40 })); };
 
@@ -43,6 +45,23 @@ export const AFTER = {
   },
   discard(e, t) { spend(t, e.p, e.res); t.toast(e.p === t.me ? 'You discard' : `${t.name(e.p)} discards`, miniCards(e.res)); },
   robber(e, t) { sfx('robber'); if (e.p !== t.me) t.toast(`${t.name(e.p)} moves the robber.`); return sleep(500); },
+  // house rules
+  friendly(e, t) { sfx('award'); t.banner('Friendly robber: roll again', e.p); return sleep(700); },
+  double(e, t) { sfx('award'); t.banner('Double! Roll again', e.p); return sleep(500); },
+  tripleDouble(e, t) { sfx('robber'); t.banner('Third double: half your cards!', null); return sleep(900); },
+  amendTurn(e, t) { t.banner(e.p === t.me && !t.quietTurns ? 'You may move a road' : `${t.name(e.p)} may move a road`, e.p); },
+  amend() { setTimeout(() => sfx('build'), 300); },
+  extort(e, t) { sfx('offer'); if (e.p !== t.me && e.to !== t.me) t.toast(`${t.name(e.p)} is threatening ${t.name(e.to)}.`); },
+  extortPaid(e, t) { sfx('coin'); fly({ from: t.place(e.p, 'res', e.want), to: t.place(e.to, 'res', e.want), face: e.want, ms: 700, size: 60 }); t.toast(`${t.name(e.p)} pays`, miniCards({ [e.want]: 1 }), 'to be left alone.'); },
+  extortRefused(e, t) { sfx('bad'); t.toast(`${t.name(e.p)} refuses to pay.`); },
+  desertGift(e, t) { AFTER.plenty(e, t); },
+  take(e, t) { AFTER.plenty(e, t); },
+  lose(e, t) { spend(t, e.p, e.res); t.toast(e.p === t.me ? 'You lose' : `${t.name(e.p)} loses`, miniCards(e.res), { toast: 1, bad: e.p === t.me }); },
+  async fortune(e, t) {
+    spend(t, e.p, { [e.paid]: 1 }); sfx('draw');
+    await fly({ from: t.fortunePile, to: t.centre, face: 'fortune-' + e.card, back: 'fortune', flip: true, ms: 850, size: 70, endSize: 210, spin: 14 });
+    await t.read(e.p === t.me ? 'Your fortune' : `${t.name(e.p)}'s fortune`, 'fortune-' + e.card);
+  },
   noSteal(e, t) { if (e.p === t.me) t.toast('Nobody there to rob.'); },
   steal(e, t) {
     sfx('steal');

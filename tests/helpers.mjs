@@ -17,6 +17,10 @@ export function mainPhase(n = 3, seed = 1) { const s = skipSetup(newGame(n, seed
 // A greedy but legal player, used to run whole games from start to finish.
 export function botAction(s, p, rng) {
   const me = s.players[p];
+  if (s.extort?.to === p) return { type: 'answerExtort', pay: me.res[s.extort.want] > 0 && rng() < 0.6 };
+  if (s.phase === 'robber' && rng() < 0.4) { const t = R.extortTargets(s); if (t.length) return { type: 'extort', to: t[Math.floor(rng() * t.length)], want: RESOURCES[Math.floor(rng() * 5)] }; }
+  if (s.phase === 'steal') { const from = R.robberVictims(s, p)[0]; return { type: 'steal', from, card: Math.floor(rng() * R.handSize(s.players[from])) }; }
+  if (s.phase === 'amend' && rng() < 0.3) { const from = +Object.keys(s.roads).find(e => s.roads[e] === p), to = R.amendSpots(s, p, from); if (to.length) return { type: 'amendRoad', from, to: to[Math.floor(rng() * to.length)] }; }
   if (s.phase === 'main' || s.phase === 'roll') {
     const card = me.dev.find(d => R.canPlayDev(s, d) && (d.type !== 'roadBuilding' || R.legalRoads(s, p).length));
     if (card) {
@@ -34,6 +38,7 @@ export function botAction(s, p, rng) {
   if (sett.length && R.canPay(me.res, COSTS.settlement)) return { type: 'build', what: 'settlement', at: best(sett) };
   if (!sett.length && roads.length && R.canPay(me.res, COSTS.road)) return { type: 'build', what: 'road', at: roads[Math.floor(rng() * roads.length)] };
   if (s.deck.length && R.canPay(me.res, COSTS.dev) && (rng() < 0.5 || !sett.length)) return { type: 'buyDev' };
+  if (rng() < 0.12) { const c = ['wheat', 'wood'].find(r => me.res[r] > 1); if (c) return { type: 'fortune', pay: c }; }
   const goal = cities.length ? COSTS.city : sett.length ? COSTS.settlement : s.deck.length ? COSTS.dev : COSTS.road;
   const lack = RESOURCES.find(r => (goal[r] || 0) > me.res[r] && s.bank[r] > 0);
   const spare = lack && RESOURCES.find(r => r !== lack && me.res[r] - (goal[r] || 0) >= R.tradeRate(s, p, r));
@@ -44,7 +49,7 @@ export function playOut(n, seed, mode, { onStep, maxTurns = 1000 } = {}) {
   const rng = seeded(seed);
   let s = R.createGame({ mode, players: names(n) }, rng);
   while (s.phase !== 'over' && s.turnNo < maxTurns) {
-    const p = mustAct(s)[0];
+    const p = s.extort ? s.extort.to : mustAct(s)[0];
     const out = R.apply(s, p, botAction(s, p, rng), rng);
     s = out.state; onStep?.(s, out.events);
   }

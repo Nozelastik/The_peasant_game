@@ -2,7 +2,7 @@
 // node scripts/simulate.mjs [games]
 import { playOut, R } from '../tests/helpers.mjs';
 const N = Number(process.argv[2] || 200);
-for (const mode of ['peasant', 'knight']) for (let n = 2; n <= 6; n++) {
+for (const mode of ['peasant', 'knight']) for (let n = 2; n <= 4; n++) {
   const wins = Array(n).fill(0), rounds = []; let stuck = 0, boxed = 0;
   for (let i = 0; i < N; i++) {
     const s = playOut(n, i * 7919 + n, mode, { maxTurns: 100 * n });

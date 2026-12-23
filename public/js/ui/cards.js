@@ -2,6 +2,7 @@
 import { h, $, reduced } from './dom.js';
 import { url, has } from './assets.js';
 import { DEV } from '../flavour.js';
+import { FORTUNE } from '../engine/fortune.js';
 
 export const backOf = key => (key.startsWith('dev') || key === 'back-dev' ? 'cards/back-dev' : 'cards/back-resource');
 const img = key => h('img', { src: url(key), alt: '', draggable: false });
@@ -11,6 +12,10 @@ export const artOf = k => (isDev(k) ? `dev-${k}` : k);
 // card('wood') | card('knight') | card(null, 'dev') for a face-down one
 export function card(face, back = 'resource') {
   if (!face) return h(`div.card.down.${back}`, img(`cards/back-${back}`));
+  if (face.startsWith('fortune-')) {        // your art if there is some, otherwise a blank card with the words printed on it
+    const f = FORTUNE[face.slice(8)], art = has(`cards/${face}`);
+    return h('div.card.fortune', { role: 'img', 'aria-label': f.name }, img(art ? `cards/${face}` : 'cards/fortune'), !art && h('div.words', h('b', f.name), h('span', f.text)));
+  }
   const k = artOf(face);
   return h(`div.card.${k}`, { role: 'img', 'aria-label': isDev(face) ? DEV[face].name : face }, img(`cards/${k}`), has('cards/shine') && img('cards/shine'));
 }

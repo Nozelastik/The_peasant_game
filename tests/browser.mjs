@@ -27,7 +27,7 @@ const toSetup = async (page, path = '') => { await page.goto(URL_ + path); await
 // One decision for whoever is looking at this page. Runs inside the page, using only what is on screen.
 const decide = page => page.evaluate(async () => {
   const { GEO } = await import('/js/engine/geometry.js');
-  const pips = h => { const t = document.querySelector(`.token[data-hex="${h}"] text`); return t ? 6 - Math.abs(7 - t.textContent) : 0; };
+  const pips = h => { const t = document.querySelector(`.token[data-hex="${h}"] text`); return t ? 6 - Math.abs(7 - parseInt(t.textContent)) : 0; };
   const worth = e => GEO.vertices[e.dataset.id].hexes.reduce((n, h) => n + pips(h), 0);
   const q = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)], any = l => l[Math.floor(Math.random() * l.length)];
   const click = e => { e.dispatchEvent(new MouseEvent('click', { bubbles: true })); return true; };
@@ -37,13 +37,20 @@ const decide = page => page.evaluate(async () => {
   if (q('.reveal .primary')) { click(q('.reveal .primary')); return did('reveal'); }
   const pop = q('dialog.popup');
   if (pop) {
-    if (pop.querySelector('.person')) { click(any([...pop.querySelectorAll('.person')])); return did('steal'); }
+    if (pop.matches('.steal')) { click(any([...pop.querySelectorAll('.stealcard')])); return did('steal'); }
+    if (pop.matches('.extort') && pop.querySelector('.popup-actions .primary').disabled) { click(any([...pop.querySelectorAll('.person')])); click(any([...document.querySelectorAll('.popup .pickcard')])); return did('demand'); }
     const plus = [...pop.querySelectorAll('.pickcard:not(:disabled)')], go = pop.querySelector('.popup-actions .primary');
     if (go && !go.disabled) { const l = go.textContent; click(go); return did(l); }
     if (plus.length) { click(any(plus)); return did('pick'); }
     const keep = pop.querySelector('.popup-actions .plain'); if (keep) click(keep); return did('closed');
   }
   if (q('.confirm:not([hidden]) .primary')) { click(q('.confirm .primary')); return did('confirm'); }
+  const link = t => all('.ribbon .link').find(b => b.textContent === t);
+  const shake = all('.slip button').find(b => b.textContent === 'Pay' || b.textContent === 'Refuse'); if (shake) { const b = any(all('.slip button:not(:disabled)')), l = b.textContent; click(b); return did(l); }
+  if (all('.slip').some(x => x.textContent.startsWith('Your demand')) && Math.random() < 0.98) return 'wait';
+  if (link('Extort someone first') && Math.random() < 0.15) { click(link('Extort someone first')); return did('extort'); }
+  if (link('Keep my roads') && Math.random() < 0.4) { click(link('Keep my roads')); return did('keep roads'); }
+  if (link('Pick another road')) did('amend');
   const spots = all('.spot'); if (spots.length) { click(spots[0].getAttribute('aria-label').startsWith('corner') || spots[0].getAttribute('aria-label').startsWith('settlement') ? spots.sort((a, b) => worth(b) - worth(a))[0] : any(spots)); return did('spot'); }
   const answers = all('.slip button:not(:disabled)'); if (answers.length && Math.random() < 0.8) { const b = any(answers), l = b.textContent; click(b); return did(l); }
   const roll = q('.roll'); 
@@ -54,6 +61,7 @@ const decide = page => page.evaluate(async () => {
   for (const t of ['City', 'Settlement']) if (act(t)) { click(act(t)); return did(t); }
   if (act('Draw') && Math.random() < 0.6) { click(act('Draw')); return did('Draw'); }
   if (act('Road') && Math.random() < 0.45) { click(act('Road')); return did('Road'); }
+  if (act('Fortune') && Math.random() < 0.12) { click(act('Fortune')); return did('fortune'); }
   if (act('Trade') && Math.random() < 0.25 && !q('.slip')) {
     click(act('Trade'));
     const [others, bank] = document.querySelectorAll('.trade section');
@@ -68,7 +76,7 @@ const decide = page => page.evaluate(async () => {
   }
   click(end); return did('End turn');
 });
-async function playAll(pages, { until = () => false, max = 9000 } = {}) {
+async function playAll(pages, { until = () => false, max = 40000 } = {}) {
   let idle = 0;
   for (let n = 0; n < max; n++) {
     const said = await Promise.all(pages.map(decide));

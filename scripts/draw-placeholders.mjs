@@ -116,6 +116,7 @@ const devs = {
 const turnip = (x, y, k, c) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 18q-18-8-15-23q4-10 15-10t15 10q3 15-15 23zM-1-15q-10-8-7-16q8 3 9 14q1-13 8-15q3 9-6 17" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round"/></g>`;
 const back = (c1, c2, c3, emblem) => svg(300, 420, `<rect width="300" height="420" rx="16" fill="${c1}"/><path d="${poly([[15, 15], [285, 15], [285, 405], [15, 405]], 2.5)}" fill="${c2}" stroke="${INK}" stroke-width="4"/>${Array.from({ length: 35 }, (_, i) => turnip(48 + (i % 5) * 51, 52 + Math.floor(i / 5) * 53, 0.95, c1)).join('')}<path d="${blob(150, 210, 80, 88, 14, 0.04)}" fill="${c1}" stroke="${INK}" stroke-width="5"/>${emblem(c3)}`);
 const fork = c => `<g transform="translate(150 210)" stroke="${c}" stroke-width="8" fill="none" stroke-linecap="round"><g transform="rotate(38)"><path d="M0 66V-30M-20-64v22q0 14 20 14t20-14v-22M0-64v34"/></g><g transform="rotate(-38)"><path d="M0 66V-30M-20-64v22q0 14 20 14t20-14v-22M0-64v34"/></g></g>`;
+const wheel = c => `<g transform="translate(150 210)" stroke="${c}" stroke-width="7" fill="none" stroke-linecap="round"><circle r="44"/><circle r="11"/>${Array.from({ length: 8 }, (_, i) => `<path d="M0 14V60" transform="rotate(${i * 45})"/>`).join('')}</g>`;
 const sack = c => `<g transform="translate(150 214)" stroke="${c}" stroke-width="7" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M-16-30q-46 36-32 74q14 18 48 18t48-18q14-38-32-74zM-22-52l8 22h28l8-22q-22 12-44 0zM-14 12q14 16 28 0"/></g>`;
 
 /* ---------- pieces: inline SVG, painted with var(--c) var(--c-lit) var(--c-dark) ---------- */
@@ -154,6 +155,8 @@ for (const t in terrain) { seed = 11 + t.length * 97; raster[`tiles/${t}`] = svg
 for (const r in resources) raster[`cards/${r}`] = resources[r]();
 for (const d in devs) raster[`cards/dev-${d}`] = devs[d]();
 raster['cards/back-resource'] = back('#5b4327', '#8a6a3f', '#e0c88f', sack);
+raster['cards/back-fortune'] = back('#1f3a4a', '#35607a', '#ecd79a', wheel);
+raster['cards/fortune'] = card('#d3d6b4', '#1f3a4a', '', path(poly([[20, 262], [280, 262], [280, 264], [20, 264]], 1), INK, INK, 2) + path(blob(150, 140, 86, 86, 18, 0.02), '#d9a441', INK, 5) + path(blob(150, 140, 62, 62, 16, 0.02), '#d3d6b4', INK, 4) + Array.from({ length: 8 }, (_, i) => { const a = i * 0.785; return line(150 + Math.cos(a) * 16, 140 + Math.sin(a) * 16, 150 + Math.cos(a) * 100, 140 + Math.sin(a) * 100, 7, '#6b4524'); }).join('') + path(blob(150, 140, 19, 19), '#a32a22', INK, 4));
 raster['cards/back-dev'] = back('#4d1512', '#8a2a22', '#e0b55a', fork);
 raster['board/table'] = svg(1600, 1000, planks(1600, 1000, 7, ['#3b2a1c', '#35261a', '#40301f', '#2f2117'], 7));
 raster['board/sea'] = sea;

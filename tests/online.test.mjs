@@ -44,7 +44,7 @@ const think = (c, rng) => { const v = c.view, s = { ...v, deck: Array(v.deckCoun
 async function play(cs, rng, stop) {
   for (let n = 0; n < 6000; n++) {
     const v = cs[0].view; if (v.phase === 'over' || stop?.(v)) return;
-    const who = mustAct(v)[0], c = cs[who], seq = v.seq, errs = c.errors.length;
+    const who = v.extort ? v.extort.to : mustAct(v)[0], c = cs[who], seq = v.seq, errs = c.errors.length;
     c.act(think(c, rng));
     await until(() => cs.every(x => x.view.seq > seq) || c.errors.length > errs, 'step ' + v.phase);
     assert.equal(c.errors.length, errs, c.errors.at(-1));
@@ -68,9 +68,9 @@ test('a full 4-player online game: everyone in sync, cheating refused, nothing l
   other.act({ type: 'endTurn' }); await until(() => other.errors.length); assert.match(other.errors.at(-1), /not your turn/); other.errors = [];
   other.send({ type: 'game:state', state: {} }); other.ws.send('{{{'); other.act(null); await until(() => other.errors.length); other.errors = [];
   await play(cs, rng);
-  assert.equal(new Set(cs.map(c => c.view.winner)).size, 1); assert.ok(cs[0].view.players[cs[0].view.winner].points >= 10);
+  assert.equal(new Set(cs.map(c => c.view.winner)).size, 1); assert.ok(cs[0].view.players[cs[0].view.winner].points >= 12);
   cs.forEach((c, i) => c.raw.filter(r => r.includes('"type":"game"')).map(JSON.parse).forEach(({ view, events }) => {
-    assert.equal(view.deck, undefined);
+    assert.equal(view.deck, undefined); assert.equal(view.fortune, undefined);
     if (view.phase !== 'over') view.players.forEach((p, j) => { if (i !== j) { assert.equal(p.res, undefined); assert.equal(p.dev, undefined); } });
     events.forEach(e => { if (e.t === 'buyDev' && e.p !== i) assert.equal(e.card, null); if (e.t === 'steal' && e.p !== i && e.from !== i) assert.equal(e.res, null); });
     assert.ok(!JSON.stringify(view).includes(cs[(i + 1) % 4].seat.token));
@@ -79,7 +79,7 @@ test('a full 4-player online game: everyone in sync, cheating refused, nothing l
   const host = cs.find(c => c.you === c.room.host); host.send({ type: 'toLobby' }); await until(() => cs.every(c => c.room.status === 'lobby'), 'rematch');
   cs.forEach(c => c.close());
 });
-test('six players fit in one room', async () => { const cs = await begin(await table(6, 'knight')); await play(cs, seeded(6), v => v.turnNo > 8); assert.equal(cs[5].view.players.length, 6); cs.forEach(c => c.close()); });
+test('rooms are capped at four, knight mode runs', async () => { const cs = await begin(await table(4, 'knight')); assert.equal(cs[0].room.max, 4); assert.equal((await post('/api/rooms', { name: 'x', max: 6 })).error, undefined); await play(cs, seeded(6), v => v.turnNo > 8); assert.equal(cs[3].view.players.length, 4); cs.forEach(c => c.close()); });
 test('disconnect, reconnect with the same hand, survive a server restart, reclaim by name', async () => {
   const cs = await begin(await table(3)), rng = seeded(8);
   await play(cs, rng, v => v.phase === 'main' && v.turnNo > 6);

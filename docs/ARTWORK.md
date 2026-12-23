@@ -23,7 +23,8 @@ The number sits in the middle, so keep the centre calm. The board is tilted, so 
 |---|---|
 | `wood` `brick` `sheep` `wheat` `ore` | Resource fronts |
 | `dev-knight` `dev-roadBuilding` `dev-yearOfPlenty` `dev-monopoly` `dev-victoryPoint` | Development fronts |
-| `back-resource` `back-dev` | The two backs |
+| `fortune-turnip` `fortune-clerk` `fortune-harvest` `fortune-rats` `fortune-tipoff` `fortune-crew` | Fortune fronts. The names follow the keys in `public/js/engine/fortune.js`. Until a card has art, the game prints its name and text on a blank front (`fortune`) |
+| `back-resource` `back-dev` `back-fortune` | The backs |
 | `shine` | Optional transparent layer over every front: foil, dirt, stains |
 
 Draw the title into the picture: the game does not print one. To style one card, use its CSS class, for example `.card.dev-knight { box-shadow: 0 0 12px gold; }`.

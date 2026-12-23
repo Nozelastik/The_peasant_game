@@ -11,6 +11,7 @@ export const NARRATION = [
 export const DEFAULT_NAMES = ['Mudwick', 'Greta Turnip', 'Old Osric', 'Bellow Anne', 'Piers the Damp', 'Widow Crumb'];
 export const DEFAULT_ROOM = 'The Damp Assembly';
 
+import { FORTUNE } from './engine/fortune.js';
 export const RES_NAME = { wood: 'wood', brick: 'brick', sheep: 'sheep', wheat: 'wheat', ore: 'ore' };
 export const DEV = {
   knight: { name: 'Knight', text: 'Move the robber and steal a card from someone next to him. Counts toward the Largest Army.' },
@@ -54,6 +55,19 @@ export const LOG = {
   offerDead: (e, n) => `Nobody wants ${n(e.p)}'s offer.`,
   cancelOffer: (e, n) => `${n(e.p)} withdraws the offer.`,
   trade: (e, n) => `${n(e.p)} and ${n(e.with)} trade ${listRes(e.give)} for ${listRes(e.want)}.`,
+  friendly: (e, n) => `The robber is still being polite: the first 7 of the game does not count. ${n(e.p)} rolls again.`,
+  double: (e, n) => `A double! ${n(e.p)} rolls again.`,
+  tripleDouble: (e, n) => `Three doubles in one turn. ${n(e.p)} has angered something. Everyone loses half their cards.`,
+  amendTurn: (e, n) => `${n(e.p)} may move one road.`,
+  amend: (e, n) => `${n(e.p)} moves a road and denies it was ever there.`,
+  extort: (e, n) => `${n(e.p)} to ${n(e.to)}: “Nice land. One ${RES_NAME[e.want]} and the robber stays off it.”`,
+  extortPaid: (e, n) => `${n(e.p)} pays ${n(e.to)} 1 ${RES_NAME[e.want]} to be left alone.`,
+  extortRefused: (e, n) => `${n(e.p)} tells ${n(e.to)} where to put the robber.`,
+  extortDropped: (e, n) => `${n(e.p)} thinks better of extorting ${n(e.to)}.`,
+  desertGift: (e, n) => `${n(e.p)} sends the robber to the desert and finds ${listRes(e.res)} there.`,
+  fortune: (e, n) => `${n(e.p)} draws a fortune: ${FORTUNE[e.card].name}. ${FORTUNE[e.card].text}`,
+  take: (e, n) => `${n(e.p)} takes ${listRes(e.res)}.`,
+  lose: (e, n) => `${n(e.p)} loses ${listRes(e.res)}.`,
   award: (e, n) => (e.p === null ? `Nobody holds the ${AWARD[e.award]} any more.` : `${n(e.p)} takes the ${AWARD[e.award]}${e.from === null ? '' : ` from ${n(e.from)}`}.`),
   win: (e, n) => `${n(e.p)} rules the island. Meet the new lord.`,
 };

@@ -2,6 +2,7 @@
 // That gives depth while every tile stays readable and every click lands true.
 import { GEO } from '../engine/geometry.js';
 import { RES_NAME } from '../flavour.js';
+import { twoIsTwelve } from '../engine/rules.js';
 import { url, has, pieceSVG, paint } from './assets.js';
 import { reduced } from './dom.js';
 
@@ -25,7 +26,7 @@ export function createBoard(host, view) {
       <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="16"/></filter>
       <filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
     </defs>
-    <g class="cam"><g class="static"></g><g class="roads"></g><g class="tokens"></g><g class="pieces"></g><g class="spots"></g><g class="ghost"></g></g></svg>
+    <g class="cam"><g class="static"></g><g class="tokens"></g><g class="pieces"></g><g class="spots"></g><g class="ghost"></g></g></svg>
     <div class="zoom"><button type="button" aria-label="Zoom in">+</button><button type="button" aria-label="Zoom out">−</button><button type="button" aria-label="Show the whole island">⌂</button></div>`;
   const svg = host.querySelector('svg'), cam = svg.querySelector('.cam'), L = n => svg.querySelector('.' + n);
   const g = (html, attrs = {}) => { const e = document.createElementNS(NS, 'g'); e.innerHTML = html; for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
@@ -42,7 +43,8 @@ export function createBoard(host, view) {
   const each = (inner, dy) => GEO.hexes.map((_, i) => at(i, inner, dy)).join('');
   s += `<g filter="url(#soft2)" opacity=".5">${each(`<polygon points="${pts(hexPts(1.16))}" fill="#08191c"/>`, BASE + 12)}</g>`;
   s += `<g opacity=".5">${each(`<polygon points="${pts(hexPts(1.24))}" fill="#a9cabb"/>`, BASE)}</g>${each(`<polygon points="${pts(hexPts(1.2))}" fill="#3b777a"/>`, BASE)}`;
-  // harbours sit under the island's rim
+  s += each(`<polygon points="${pts(slab(1.1, BASE))}" fill="#8d7440" stroke="#1d1712" stroke-width="7" stroke-linejoin="round"/>`) + each(`<polygon points="${pts(slab(1.1, BASE))}" fill="#8d7440"/>`) + each(`<polygon points="${pts(hexPts(1.1))}" fill="#d3b878"/>`);
+  // harbours lie on top of the sand and under the land tiles
   view.ports.forEach(({ edge, type }) => {
     const e = GEO.edges[edge], h = GEO.hexes[e.hexes[0]], nx = (e.x - h.x) / 0.866, ny = (e.y - h.y) / 0.866;
     const bx = X(e.x + nx * 0.68), by = Y(e.y + ny * 0.68) + 8, any = type === 'any', art = any ? 'ports/any' : `ports/${type}`;
@@ -51,7 +53,6 @@ export function createBoard(host, view) {
       <image href="${url(has(art) ? art : 'ports/boat')}" x="-39" y="-50" width="78" height="66"/>
       <g transform="translate(0 20)"><rect x="-39" y="-12" width="78" height="25" rx="3" fill="#e6d5a4" stroke="#1d1712" stroke-width="2.5" transform="rotate(${(edge % 5) - 2})"/><text y="7" text-anchor="middle" class="port-label">${any ? '3:1 any' : `2:1 ${RES_NAME[type]}`}</text></g></g>`;
   });
-  s += each(`<polygon points="${pts(slab(1.1, BASE))}" fill="#8d7440" stroke="#1d1712" stroke-width="7" stroke-linejoin="round"/>`) + each(`<polygon points="${pts(slab(1.1, BASE))}" fill="#8d7440"/>`) + each(`<polygon points="${pts(hexPts(1.1))}" fill="#d3b878"/>`);
   view.hexes.forEach((hx, i) => {
     const t = hx.terrain, art = i % 2 && has(`tiles/${t}-2`) ? `tiles/${t}-2` : `tiles/${t}`, w = 173.2, hgt = 200 * TILT;
     const img = k => `<image href="${url(k)}" x="${-w / 2}" y="${-hgt / 2}" width="${w}" height="${hgt}" preserveAspectRatio="none"/>`;
@@ -65,10 +66,10 @@ export function createBoard(host, view) {
   L('static').innerHTML = s;
   L('tokens').innerHTML = view.hexes.map((hx, i) => {
     if (!hx.number) return '';
-    const hot = hx.number === 6 || hx.number === 8, n = 6 - Math.abs(7 - hx.number);
+    const hot = hx.number === 6 || hx.number === 8, both = twoIsTwelve(view) && (hx.number === 2 || hx.number === 12), n = both ? 2 : 6 - Math.abs(7 - hx.number);
     return at(i, `<g class="token" data-hex="${i}"><ellipse cy="9" rx="28" ry="23" fill="#1d1712" opacity=".55"/><ellipse cy="4" rx="27" ry="22.5" fill="#9c8450" stroke="#1d1712" stroke-width="2"/>
       <image href="${url('board/token')}" x="-28" y="-24" width="56" height="46" preserveAspectRatio="none"/>
-      <text y="6" text-anchor="middle" class="${hot ? 'hot' : ''}">${hx.number}</text><g fill="${hot ? '#a32a22' : '#1d1712'}">${Array.from({ length: n }, (_, k) => `<circle cx="${(k - (n - 1) / 2) * 6}" cy="13" r="1.9"/>`).join('')}</g></g>`, -RAISE);
+      <text y="6" text-anchor="middle" class="${hot ? 'hot' : both ? 'both' : ''}">${both ? '2/12' : hx.number}</text><g fill="${hot ? '#a32a22' : '#1d1712'}">${Array.from({ length: n }, (_, k) => `<circle cx="${(k - (n - 1) / 2) * 6}" cy="13" r="1.9"/>`).join('')}</g></g>`, -RAISE);
   }).join('');
 
   /* ----- pieces ----- */
@@ -94,7 +95,9 @@ export function createBoard(host, view) {
 
   function render(v, quiet) {
     const colour = p => v.players[p].colour;
-    for (const [e, p] of Object.entries(v.roads)) if (!roads.has(e)) { const el = g(roadMarkup(+e, colour(p)), { style: vars(colour(p)), class: 'road' }); roads.set(e, el); L('roads').append(el); if (!quiet) drop(el); }
+    for (const [e, el] of roads) if (v.roads[e] === undefined) { el.remove(); roads.delete(e); }      // moved by a road amendment
+    // Roads and houses share one layer, back to front, so a road running toward you passes in front of its house.
+    for (const [e, p] of Object.entries(v.roads)) if (!roads.has(e)) { const el = g(roadMarkup(+e, colour(p)), { style: vars(colour(p)), class: 'road' }); roads.set(e, el); insertPiece(el, Y(GEO.edges[e].y)); if (!quiet) drop(el); }
     for (const [at, b] of Object.entries(v.buildings)) {
       const old = builds.get(at);
       if (old?.type === b.type) continue;
@@ -114,6 +117,7 @@ export function createBoard(host, view) {
     }
     svg.querySelectorAll('.token').forEach(t => { t.classList.toggle('blocked', +t.dataset.hex === v.robber); });
   }
+  function lift(e) { for (const [k, el] of roads) el.classList.toggle('lifted', +k === e); }      // the road being moved
   function flash(hexes) { for (const i of new Set(hexes)) svg.querySelector(`.tile[data-hex="${i}"]`)?.animate([{ transform: 'none' }, { transform: 'translateY(-9px)', filter: 'brightness(1.35)' }, { transform: 'none' }], { duration: 650, easing: 'ease-in-out' }); }
 
   /* ----- choosing a spot ----- */
@@ -168,5 +172,5 @@ export function createBoard(host, view) {
   const [zin, zout, home] = host.querySelectorAll('.zoom button');
   zin.onclick = () => zoomAt(1.3, ...mid()); zout.onclick = () => zoomAt(1 / 1.3, ...mid()); home.onclick = () => { z = 1; tx = ty = 0; setCam(); };
 
-  return { render, spots, ghost, pointOf, flash, onCamera: f => { onmove = f; } };
+  return { render, lift, spots, ghost, pointOf, flash, onCamera: f => { onmove = f; } };
 }
