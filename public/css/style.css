@@ -115,7 +115,7 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 .raft.away .hold-cards, .raft.away .face { opacity: .5; }
 .raft header { display: flex; align-items: center; gap: 7px; }
 .face { width: 40px; height: 40px; flex: none; }
-.raft h3 { flex: 1; min-width: 0; font-size: 21px; line-height: .95; overflow-wrap: anywhere; color: #fff3d6; text-shadow: 0 1px 0 var(--ink), 0 2px 3px #000a; padding-bottom: 3px; }
+.raft h3 { flex: 1; min-width: 0; font-size: 21px; line-height: .95; overflow-wrap: break-word; color: #fff3d6; text-shadow: 0 1px 0 var(--ink), 0 2px 3px #000a; padding-bottom: 3px; }
 .vp { display: grid; justify-items: center; line-height: 1; background: var(--paper-lit); border: 2px solid var(--ink); border-radius: 50% 46% 52% 48%; width: 46px; height: 42px; align-content: center; flex: none; }
 .vp b { font: 800 25px/.8 var(--display); } .vp small { font-size: 11px; line-height: 1; margin-top: 2px; }
 .hold-cards { display: flex; gap: 12px; align-items: end; padding-bottom: 3px; }
@@ -234,7 +234,7 @@ dialog { border: 0; padding: 10px; background: none; color: var(--ink); max-widt
 .victory .sheet { min-width: min(560px, 94vw); } .victory h2 { font-size: 46px; } .victory .face.crowned { width: 124px; height: 124px; margin: 0 auto; } .standings { display: grid; gap: 6px; text-align: left; } .standings li { display: flex; align-items: center; gap: 11px; padding: 5px 10px; border-left: 8px solid var(--c); background: #f2e6c188; } .standings li > div { flex: 1; min-width: 0; } .standings small { display: block; font-size: 14.5px; line-height: 1.15; } .standings strong { font: 800 34px/1 var(--display); min-width: 40px; text-align: right; } .reveals { display: flex; gap: 4px; } .reveals .card { width: 34px; animation: turnup .6s .5s both; } @keyframes turnup { from { transform: rotateY(90deg); opacity: 0; } }
 
 /* ---------- smaller screens ---------- */
-@media (max-width: 1180px) { .table { grid-template-columns: 196px minmax(0, 1fr) 224px; } :root { --card-base: 66px; } .hand { gap: 9px; } .ident { width: 188px; } .raft.own { gap: 12px; } .dice { gap: 15px; } .tray { gap: 10px; } }
+@media (max-width: 1180px) { .others { --mini: 34px; } .others .raft h3 { font-size: 18px; } .others .face { width: 32px; height: 32px; } .others .vp { width: 40px; height: 37px; } .table { grid-template-columns: 196px minmax(0, 1fr) 224px; } :root { --card-base: 66px; } .hand { gap: 9px; } .ident { width: 188px; } .raft.own { gap: 12px; } .dice { gap: 15px; } .tray { gap: 10px; } }
 @media (max-height: 800px) and (min-width: 861px) { :root { --card-base: 64px; } .raft.own { min-height: 118px; padding-block: 7px; } .piles { height: 82px; } .pile { width: 44px; height: 62px; } .pile .card { width: 44px; } .pile > span { top: 65px; font-size: 14px; } .tray { height: 104px; } .act { min-height: 31px; font-size: 16.5px; padding-block: 1px 2px; } .mini { width: 19px; } .side { gap: 7px; } }
 @media (max-width: 860px) {
   body { overflow: auto; } .board { overflow: hidden; } #app { height: auto; min-height: 100dvh; } .title-screen, .proclamation, .setup-screen { height: 100dvh; }

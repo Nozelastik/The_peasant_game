@@ -51,6 +51,6 @@ The server decides everything online. Browsers send intentions, the server check
 ## Known limits
 
 - **Seat order matters on the fixed Peasant map.** The best corner is always the same and the first player gets it. In simulations with simple bots the first seat won 55% of 4-player games (25% would be fair). Bots exaggerate this because they always choose alike, but the direction is real. On Knight's shuffled map the seats came out even.
-- **Six players on 19 hexes is crowded.** It works, but in simulations about half the players never got past two buildings. The boxed game this is modelled on uses a bigger island for 5 and 6.
+- **Six players on 19 hexes is crowded.** It works, but in simulations just over half the players never got past two buildings (43% with four). The boxed game this is modelled on uses a bigger island for 5 and 6.
 - Anyone with the room code can claim the seat of a player who is offline by typing that name. That is what makes reconnecting from another device easy; it assumes friends.
 - Offline play has sound effects but no music.
