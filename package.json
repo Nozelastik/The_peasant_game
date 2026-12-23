@@ -1,0 +1,16 @@
+{
+  "name": "the-peasant-game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "assets": "node scripts/build-assets.mjs",
+    "test": "node --test tests/engine.test.mjs",
+    "test:online": "node --test tests/online.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "simulate": "node scripts/simulate.mjs"
+  },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

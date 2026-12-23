@@ -1,0 +1,53 @@
+import { RESOURCES, COSTS } from '../public/js/engine/config.js';
+import { GEO } from '../public/js/engine/geometry.js';
+import * as R from '../public/js/engine/rules.js';
+import { autoAction, mustAct, cornerValue } from '../public/js/engine/auto.js';
+
+export function seeded(seed) {           // mulberry32: repeatable dice for tests
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export const names = n => Array.from({ length: n }, (_, i) => ({ name: `P${i}`, colour: ['red', 'blue', 'ochre', 'green', 'white', 'purple'][i] }));
+export const newGame = (n = 3, seed = 1, mode = 'peasant') => R.createGame({ mode, players: names(n) }, seeded(seed));
+export const total = s => Object.fromEntries(RESOURCES.map(r => [r, s.bank[r] + s.players.reduce((t, p) => t + p.res[r], 0)]));
+export const give = (s, p, res) => { for (const r in res) { s.players[p].res[r] += res[r]; s.bank[r] -= res[r]; } };
+export function skipSetup(s, rng = seeded(9)) { while (s.phase.startsWith('setup')) s = R.apply(s, s.turn, autoAction(s, s.turn, rng), rng).state; return s; }
+export function mainPhase(n = 3, seed = 1) { const s = skipSetup(newGame(n, seed)); s.phase = 'main'; s.rolled = true; s.turnNo = 5; for (const p of s.players) give(s, s.players.indexOf(p), Object.fromEntries(RESOURCES.map(r => [r, -p.res[r]]))); return s; }
+
+// A greedy but legal player, used to run whole games from start to finish.
+export function botAction(s, p, rng) {
+  const me = s.players[p];
+  if (s.phase === 'main' || s.phase === 'roll') {
+    const card = me.dev.find(d => R.canPlayDev(s, d) && (d.type !== 'roadBuilding' || R.legalRoads(s, p).length));
+    if (card) {
+      const a = { type: 'playDev', card: card.type };
+      if (card.type === 'monopoly') a.res = RESOURCES[Math.floor(rng() * 5)];
+      if (card.type === 'yearOfPlenty') { let n = Math.min(2, R.count(s.bank)); a.res = {}; for (const r of ['ore', 'wheat', 'brick', 'wood', 'sheep']) while (n && s.bank[r] > (a.res[r] || 0) && (a.res[r] || 0) < 1) { a.res[r] = (a.res[r] || 0) + 1; n--; } if (n) return autoAction(s, p, rng); }
+      return a;
+    }
+  }
+  if (s.phase === 'freeRoads') { const e = R.legalRoads(s, p); return { type: 'build', what: 'road', at: e[Math.floor(rng() * e.length)] }; }
+  if (s.phase !== 'main') return autoAction(s, p, rng);
+  const best = l => l.sort((a, b) => cornerValue(s, b) - cornerValue(s, a))[0];
+  const cities = R.legalCities(s, p), sett = R.legalSettlements(s, p), roads = R.legalRoads(s, p);
+  if (cities.length && R.canPay(me.res, COSTS.city)) return { type: 'build', what: 'city', at: best(cities) };
+  if (sett.length && R.canPay(me.res, COSTS.settlement)) return { type: 'build', what: 'settlement', at: best(sett) };
+  if (!sett.length && roads.length && R.canPay(me.res, COSTS.road)) return { type: 'build', what: 'road', at: roads[Math.floor(rng() * roads.length)] };
+  if (s.deck.length && R.canPay(me.res, COSTS.dev) && (rng() < 0.5 || !sett.length)) return { type: 'buyDev' };
+  const goal = cities.length ? COSTS.city : sett.length ? COSTS.settlement : s.deck.length ? COSTS.dev : COSTS.road;
+  const lack = RESOURCES.find(r => (goal[r] || 0) > me.res[r] && s.bank[r] > 0);
+  const spare = lack && RESOURCES.find(r => r !== lack && me.res[r] - (goal[r] || 0) >= R.tradeRate(s, p, r));
+  if (spare) return { type: 'bankTrade', give: spare, get: lack };
+  return { type: 'endTurn' };
+}
+export function playOut(n, seed, mode, { onStep, maxTurns = 1000 } = {}) {
+  const rng = seeded(seed);
+  let s = R.createGame({ mode, players: names(n) }, rng);
+  while (s.phase !== 'over' && s.turnNo < maxTurns) {
+    const p = mustAct(s)[0];
+    const out = R.apply(s, p, botAction(s, p, rng), rng);
+    s = out.state; onStep?.(s, out.events);
+  }
+  return s;
+}
+export { RESOURCES, COSTS, GEO, R, mustAct, autoAction };

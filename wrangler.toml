@@ -1,0 +1,21 @@
+# One free Cloudflare Worker serves everything: the website and the game rooms.
+name = "the-peasant-game"
+main = "worker/worker.js"
+compatibility_date = "2026-06-01"
+
+[build]
+command = "node scripts/build-assets.mjs"     # finds your artwork, see docs/ARTWORK.md
+watch_dir = "public/assets"
+
+[assets]
+directory = "./public"
+not_found_handling = "none"
+run_worker_first = ["/api/*"]
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
