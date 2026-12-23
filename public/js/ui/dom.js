@@ -1,0 +1,61 @@
+// Tiny DOM helpers, popups and notices.
+export const $ = (q, r = document) => r.querySelector(q);
+
+// h('button.primary', { onclick }, 'Text', child, …)
+export function h(sel, props, ...kids) {
+  const [tag, ...cls] = sel.split('.');
+  const el = document.createElement(tag || 'div');
+  if (cls.length) el.className = cls.join(' ');
+  if (props && (typeof props !== 'object' || props instanceof Node || Array.isArray(props))) { kids.unshift(props); props = null; }
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null) continue;
+    if (k === 'style') for (const [a, b] of Object.entries(v)) a.startsWith('--') ? el.style.setProperty(a, b) : (el.style[a] = b);
+    else if (k in el && k !== 'list') el[k] = v; else el.setAttribute(k, v);
+  }
+  el.append(...kids.flat(3).filter(x => x !== null && x !== undefined && x !== false));
+  return el;
+}
+// Like replaceChildren, but skips null, false and undefined.
+export const fill = (el, ...kids) => el.replaceChildren(...kids.flat(3).filter(x => x !== null && x !== undefined && x !== false));
+export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const sleep = ms => new Promise(r => setTimeout(r, ms));
+export const store = {        // localStorage may be blocked; the game must not care
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* same */ } },
+};
+
+/* ---------- popups ---------- */
+let open = null;
+// popup({ title, body, actions: [{ label, primary, onclick, disabled }], locked, kind, key })
+export function popup({ title, body, actions = [], locked = false, kind = '', key = null, onclose }) {
+  closePopup();
+  const dlg = h('dialog.popup' + (kind ? '.' + kind : ''), { oncancel: e => { e.preventDefault(); if (!locked) closePopup(); } },
+    h('div.sheet',
+      title && h('h2', title),
+      h('div.popup-body', body),
+      actions.length ? h('div.popup-actions', actions.map(a => h('button' + (a.primary ? '.primary' : '.plain'), { type: 'button', disabled: !!a.disabled, onclick: () => { if (a.onclick?.() !== false) closePopup(dlg); } }, a.label))) : null));
+  if (!locked) dlg.addEventListener('click', e => { if (e.target === dlg) closePopup(); });
+  document.body.append(dlg);
+  dlg.showModal();
+  open = { dlg, key, onclose };
+  return dlg;
+}
+export function closePopup(only) {
+  if (!open || (only && open.dlg !== only)) return;
+  const o = open; open = null;
+  o.dlg.close(); o.dlg.remove(); o.onclose?.();
+}
+export const popupKey = () => open?.key ?? null;
+
+/* ---------- notices ---------- */
+export function toast(...content) {
+  let opts = {};
+  if (content.at(-1)?.toast) opts = content.pop();
+  const box = $('#toasts');
+  while (box.children.length > 3) box.firstChild.remove();
+  const el = h('div.toast' + (opts.bad ? '.bad' : ''), content);
+  box.append(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, opts.ms || 3400);
+}
+export const complain = msg => toast(msg, { toast: 1, bad: true });

@@ -1,0 +1,91 @@
+// What each game event looks and sounds like. One function per event.
+// This is the file to edit (or extend) for custom animations: the rules have
+// already been applied by the time these run, so nothing here can break a game.
+//
+//   e  the event, e.g. { t: 'steal', p: 0, from: 2, res: 'ore' }
+//   t  the table: t.me, t.name(i), t.place(i, 'res'|'dev'|'played', resource),
+//      t.bank, t.pile, t.centre, t.hexPoint(i), t.board, t.toast(), t.banner()
+// Return a promise to make the game wait for you. Keep it short.
+
+import { fly, miniCards } from './ui/cards.js';
+import { sfx } from './ui/sound.js';
+import { sleep, popup, h } from './ui/dom.js';
+import { card } from './ui/cards.js';
+import { AWARD, DEV, RES_NAME } from './flavour.js';
+
+const each = (res, max, f) => { let i = 0; for (const [r, n] of Object.entries(res)) for (let k = 0; k < Math.min(n, max); k++) f(r, i++); return i; };
+const spend = (t, p, res) => { sfx('card'); each(res, 4, (r, i) => fly({ from: t.place(p, 'res', r), to: t.bank, face: r, delay: i * 60, ms: 460, size: 56, endSize: 40 })); };
+
+// Runs before the board is redrawn.
+export const BEFORE = {
+  async dice(e, t) { sfx('dice'); await t.dice.roll(e.d); t.showTotal(e.d); await sleep(180); },
+};
+
+// Runs after the board is redrawn.
+export const AFTER = {
+  start(e, t) { t.banner('Claim your ground', null); },
+  turn(e, t) { if (!t.quietTurns) { t.banner(e.p === t.me ? 'Your turn' : `${t.name(e.p)}'s turn`, e.p); if (e.p === t.me) sfx('turn'); } },
+  setupTurn(e, t) { t.banner(e.p === t.me && !t.quietTurns ? 'Your placement' : `${t.name(e.p)} places next`, e.p); },
+
+  gain(e, t) {
+    t.board.flash(e.from.map(f => f.hex));
+    let i = 0;
+    for (const f of e.from) for (let k = 0; k < f.n; k++) fly({ from: t.hexPoint(f.hex), to: t.place(e.p, 'res', f.res), face: f.res, delay: 60 * i++ + e.p * 40, ms: 640, size: 46, endSize: e.p === t.me ? 74 : 30, spin: 12 });
+    sfx('card');
+    if (e.p === t.me) t.toast('You gather', miniCards(e.res));
+  },
+  nothing(e, t) { t.toast('The land gives nothing.', { toast: 1, ms: 1800 }); },
+  bankEmpty(e, t) { t.toast(`The bank is out of ${RES_NAME[e.res]}.`); },
+
+  build(e, t) {
+    if (!e.free) spend(t, e.p, { road: { wood: 1, brick: 1 }, settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 }, city: { ore: 3, wheat: 2 } }[e.type]);
+    setTimeout(() => sfx('build'), 300);      // when the piece lands (the drop itself is in board.js)
+  },
+  discard(e, t) { spend(t, e.p, e.res); t.toast(e.p === t.me ? 'You discard' : `${t.name(e.p)} discards`, miniCards(e.res)); },
+  robber(e, t) { sfx('robber'); if (e.p !== t.me) t.toast(`${t.name(e.p)} moves the robber.`); return sleep(500); },
+  noSteal(e, t) { if (e.p === t.me) t.toast('Nobody there to rob.'); },
+  steal(e, t) {
+    sfx('steal');
+    fly({ from: t.place(e.from, 'res', e.res), to: t.place(e.p, 'res', e.res), face: e.res, ms: 720, size: 60 });
+    if (e.p === t.me) t.toast(`You steal from ${t.name(e.from)}`, miniCards({ [e.res]: 1 }));
+    else if (e.from === t.me) t.toast(`${t.name(e.p)} steals your`, miniCards({ [e.res]: 1 }), { toast: 1, bad: true, ms: 4500 });
+    else t.toast(`${t.name(e.p)} steals a card from ${t.name(e.from)}.`);
+  },
+
+  async buyDev(e, t) {
+    spend(t, e.p, { sheep: 1, wheat: 1, ore: 1 }); sfx('draw'); t.liftPile();
+    if (e.p !== t.me) { t.toast(`${t.name(e.p)} draws a development card.`); await fly({ from: t.pile, to: t.place(e.p, 'dev'), back: 'dev', ms: 750, size: 74, endSize: 32, spin: 10 }); return; }
+    await fly({ from: t.pile, to: t.centre, face: e.card, back: 'dev', flip: true, ms: 850, size: 82, endSize: 210, spin: 14 });
+    popup({ title: 'A new card', kind: 'reveal', body: [card(e.card), h('p', DEV[e.card].text), h('p.small', e.card === 'victoryPoint' ? 'Nobody else can see it.' : 'Nobody else can see it. You can play it from your next turn.')],
+      actions: [{ label: 'Hide it in my hand', primary: true }], onclose: () => { sfx('card'); fly({ from: t.centre, to: t.place(e.p, 'dev'), face: e.card, ms: 480, size: 150, endSize: 74 }); } });
+  },
+  async playDev(e, t) {
+    sfx('draw');
+    await fly({ from: t.place(e.p, 'dev'), to: t.centre, face: e.card, back: 'dev', flip: e.p !== t.me, ms: 620, size: 74, endSize: 200 });
+    t.toast(`${e.p === t.me ? 'You play' : `${t.name(e.p)} plays`} ${DEV[e.card].name}.`);
+    await t.hold(e.card, 620);
+    sfx('card'); fly({ from: t.centre, to: t.place(e.p, 'played'), face: e.card, ms: 460, size: 200, endSize: 36 });
+  },
+  plenty(e, t) { each(e.res, 2, (r, i) => fly({ from: t.bank, to: t.place(e.p, 'res', r), face: r, delay: i * 120, size: 56, endSize: 70 })); sfx('card'); t.toast(e.p === t.me ? 'You take' : `${t.name(e.p)} takes`, miniCards(e.res)); },
+  monopoly(e, t) {
+    let i = 0; e.taken.forEach((n, from) => { for (let k = 0; k < Math.min(n, 5); k++) fly({ from: t.place(from, 'res', e.res), to: t.place(e.p, 'res', e.res), face: e.res, delay: 70 * i++, size: 56 }); });
+    sfx('steal');
+    const n = e.taken.reduce((a, b) => a + b, 0), mine = e.taken[t.me];
+    t.toast(e.p === t.me ? `You seize ${n} ${RES_NAME[e.res]}.` : mine ? `${t.name(e.p)} takes all your ${RES_NAME[e.res]}: ${mine}.` : `${t.name(e.p)} seizes ${n} ${RES_NAME[e.res]}.`, { toast: 1, bad: mine > 0 && e.p !== t.me });
+  },
+
+  bankTrade(e, t) { spend(t, e.p, { [e.give]: e.rate }); sfx('coin'); fly({ from: t.bank, to: t.place(e.p, 'res', e.get), face: e.get, delay: 260, size: 56, endSize: 70 }); },
+  trade(e, t) {
+    sfx('coin');
+    each(e.give, 4, (r, i) => fly({ from: t.place(e.p, 'res', r), to: t.place(e.with, 'res', r), face: r, delay: i * 70, ms: 700, size: 60 }));
+    each(e.want, 4, (r, i) => fly({ from: t.place(e.with, 'res', r), to: t.place(e.p, 'res', r), face: r, delay: 120 + i * 70, ms: 700, size: 60 }));
+    t.toast(`${t.name(e.p)} and ${t.name(e.with)} shake hands.`);
+  },
+  offer(e, t) { sfx('offer'); if (e.p !== t.me && e.to !== null && e.to !== t.me) t.toast(`${t.name(e.p)} makes ${t.name(e.to)} an offer.`); },
+  willing(e, t) { if (e.from === t.me) { sfx('offer'); t.toast(`${t.name(e.p)} would take your deal.`); } },
+  offerDead(e, t) { if (e.p === t.me) t.toast('Your offer was turned down.', { toast: 1, bad: true }); },
+  cancelOffer(e, t) { if (e.p !== t.me) t.toast(`${t.name(e.p)} withdraws the offer.`); },
+
+  award(e, t) { sfx('award'); t.banner(e.p === null ? `${AWARD[e.award]}: nobody` : `${t.name(e.p)} holds the ${AWARD[e.award]}`, e.p); return sleep(500); },
+  win(e, t) { sfx('victory'); },
+};

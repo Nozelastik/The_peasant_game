@@ -1,0 +1,42 @@
+// Moves between screens.
+import { loadAssets } from './ui/assets.js';
+import { titleScreen, proclamation, setupScreen, lobbyScreen } from './ui/screens.js';
+import { mountTable } from './ui/table.js';
+import { music } from './ui/sound.js';
+import { $, complain, closePopup, popup, h } from './ui/dom.js';
+
+const app = $('#app');
+let unmount = null;
+const clear = () => { unmount?.(); unmount = null; closePopup(); };
+const code = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 6) || null;
+
+const title = () => { clear(); titleScreen(app, () => proclamation(app, setup)); };
+function setup() { clear(); setupScreen(app, { start: enter, back: title, code }); }
+function enter(game) {
+  clear();
+  if (game.kind === 'local') return table(game);
+  game.ongone = msg => { setup(); popup({ title: 'Your seat is gone', body: h('p', msg), actions: [{ label: 'Close', primary: true }] }); };
+  lobby(game);
+}
+function lobby(game) { clear(); lobbyScreen(app, game, { play: () => table(game), leave: () => { game.leave(); setup(); } }); }
+function table(game) {
+  clear(); music('game');
+  unmount = mountTable(app, game, { exit(how) {
+    if (how === 'lobby') return lobby(game);
+    if (how === 'restart') return table(game.restart());
+    if (how === 'pause') game.pause?.(); else if (game.kind === 'online') game.leave(); else game.abandon();
+    how === 'leave' ? setup() : title();
+  } });
+}
+
+try { await loadAssets(); await document.fonts?.ready; title(); } catch (e) { console.error(e); app.textContent = 'The game could not load its artwork list. Run "npm run assets", then reload.'; }
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // Keep a copy of everything this page loaded, so one visit is enough to play offline later.
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(async () => {
+    await new Promise(r => setTimeout(r, 2500));
+    const mine = performance.getEntriesByType('resource').map(e => e.name).filter(u => u.startsWith(location.origin) && !u.includes('/audio/') && !u.includes('/api/'));
+    const cache = await caches.open('peasants-1');
+    await Promise.allSettled([location.origin + location.pathname, ...new Set(mine)].map(u => cache.add(u)));
+  }).catch(() => {});
+}
+addEventListener('unhandledrejection', e => { console.error(e.reason); complain('Something went wrong. If the game looks stuck, reload: your progress is saved.'); });

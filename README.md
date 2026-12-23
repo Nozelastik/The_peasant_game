@@ -1,25 +1,56 @@
-# The Peasant Game — Offline HTML foundation
+# The Peasant Game
 
-This is a clean, framework-free HTML/CSS/JavaScript rebuild intended for Cloudflare Pages. It does not reuse the old React/Vite app or its local-only server.
+A browser board game for 2 to 6 players: online rooms with a join code, or pass and play on one screen.
 
-## Run offline
+| I want to… | Read |
+|---|---|
+| Put it online for free | [docs/HOSTING.md](docs/HOSTING.md) |
+| Replace the artwork, sounds or animations | [docs/ARTWORK.md](docs/ARTWORK.md) |
+| Know what Knight mode does | [docs/KNIGHT-MODE.md](docs/KNIGHT-MODE.md) |
 
-1. Keep `index.html`, `styles.css`, `game.js`, the two background JPGs, and `public/audio/` together.
-2. Open `index.html` in a modern browser. For the most reliable audio behavior, serve the folder with any static local server (for example `python3 -m http.server 8080`) and open `http://localhost:8080`.
+## Run it on your computer
 
-## Current foundation
+Needs [Node.js](https://nodejs.org) 22 or newer.
 
-- Intro screen and proclamation sequence.
-- Separate intro and narration background image paths: `peasant game intro image.jpg` and `peasant game war.jpg`.
-- Sound toggle and intro / mob / game music.
-- 2–4 player local pass-and-play setup.
-- 19-tile board, dice roll, basic resource collection, turn rotation, and prototype build-cost checks.
-- No accounts, server, or internet connection required for the offline prototype.
+    npm install
+    npm start          # then open http://localhost:8787
 
-## Important limitations
+This runs the website and the online rooms together. Open it in two browser windows to play against yourself.
 
-This is an early playable interface foundation, not a complete Catan rules implementation. Board placement is currently a simplified tile selection; settlement/road adjacency, ports, robber/discard rules, development cards, trading, victory scoring, and online multiplayer still need implementation. Some UI actions are intentionally marked as prototype behavior. The two requested JPG backgrounds must be present at the root with the exact filenames above. Audio files are under `public/audio/`.
+## Where things are
 
-## Cloudflare Pages
+    public/js/engine/   the rules. No graphics, no network. Shared by browser and server
+      config.js         costs, limits, terrain, decks, game modes
+      rules.js          every rule, and what each player is allowed to see
+    public/js/effects.js    one animation per game event
+    public/js/flavour.js    every joke, log line and the narration
+    public/js/ui/       board, cards, dice, table, screens, sound
+    public/js/net/      local game, online connection
+    public/assets/      artwork (placeholder/ is what you replace)
+    worker/worker.js    the online rooms (one Cloudflare Durable Object per room)
 
-Deploy the folder as a static site with the repository root as the build output directory and no build command. Multiplayer will require a separate Cloudflare Worker with Durable Objects; it is not part of this offline-only foundation.
+The server decides everything online. Browsers send intentions, the server checks them against `rules.js` and sends each player only what they may see.
+
+## Tests
+
+    npm test               rules, plus 60 complete simulated games
+    npm run test:online    real rooms on Cloudflare's local runtime
+    npm run test:browser   full games played by clicking (first: npm i --no-save playwright)
+    npm run simulate       game length and seat fairness
+
+## Rule decisions the brief left open
+
+- 5 and 6 players use 24 cards per resource and a 34-card deck instead of 19 and 25.
+- If the bank cannot pay everyone owed a resource, nobody gets it. If only one player is owed, they get what is left.
+- Any development card may be played before rolling. You can only win on your own turn.
+- Longest Road: ties keep the holder. If the holder loses it and others tie, nobody has it.
+- Every trade involves the player whose turn it is. Others may make them an offer. An open offer lets the offerer choose among those who accept.
+- Online turn order is drawn by lot.
+- If someone is offline for 15 seconds on their turn, others can play that step for them: the smallest legal move, never building or trading.
+
+## Known limits
+
+- **Seat order matters on the fixed Peasant map.** The best corner is always the same and the first player gets it. In simulations with simple bots the first seat won 55% of 4-player games (25% would be fair). Bots exaggerate this because they always choose alike, but the direction is real. On Knight's shuffled map the seats came out even.
+- **Six players on 19 hexes is crowded.** It works, but in simulations about half the players never got past two buildings. The boxed game this is modelled on uses a bigger island for 5 and 6.
+- Anyone with the room code can claim the seat of a player who is offline by typing that name. That is what makes reconnecting from another device easy; it assumes friends.
+- Offline play has sound effects but no music.

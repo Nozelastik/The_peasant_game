@@ -1,0 +1,31 @@
+// One screen, several peasants. The full game lives in this browser.
+import { createGame, apply, viewFor, redact, RuleError } from '../engine/rules.js';
+import { mustAct } from '../engine/auto.js';
+import { store } from '../ui/dom.js';
+const KEY = 'tpg.local';
+
+export const savedLocal = () => { const s = store.get(KEY); return s?.state?.v === 1 && s.state.phase !== 'over' ? s : null; };
+
+export class LocalGame {
+  constructor({ setup, saved }) {
+    this.kind = 'local';
+    this.setup = setup || saved.setup;
+    this.state = saved?.state || createGame(this.setup);
+    this.viewer = mustAct(this.state)[0] ?? this.state.winner ?? 0;
+    this.save();
+  }
+  save() { store.set(KEY, { setup: this.setup, state: this.state }); }
+  open() { this.onupdate({ view: viewFor(this.state, this.viewer), events: this.state.log.length ? [] : [{ t: 'start' }], first: true, handover: this.secret() }); }
+  secret() { return this.setup.hideHands && !this.state.phase.startsWith('setup') && this.state.phase !== 'over'; }
+  act(action, as = this.viewer) {
+    let out;
+    try { out = apply(this.state, as, action); } catch (e) { if (e instanceof RuleError) return this.onerror(e.message); throw e; }
+    this.state = out.state; this.save();
+    this.onupdate({ view: viewFor(this.state, this.viewer), events: out.events.map(e => redact(e, this.viewer)) });
+    const next = mustAct(this.state)[0];
+    if (next !== undefined && next !== this.viewer) { this.viewer = next; this.onupdate({ view: viewFor(this.state, next), events: [], handover: this.secret() }); }
+  }
+  restart() { return new LocalGame({ setup: this.setup }); }
+  leave() { /* the save stays, so it can be resumed */ }
+  abandon() { store.del(KEY); }
+}

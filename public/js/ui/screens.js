@@ -1,0 +1,112 @@
+// Everything before the game: title, proclamation, setup, lobby.
+import { h, fill, $, sleep, reduced, store, complain, toast, popup } from './dom.js';
+import { url, paint } from './assets.js';
+import { MODES, COLOURS } from '../engine/config.js';
+import { NARRATION, DEFAULT_NAMES, DEFAULT_ROOM } from '../flavour.js';
+import { music, stopNow, speak, duck, soundOn, setSound } from './sound.js';
+import { LocalGame, savedLocal } from '../net/local.js';
+import { OnlineGame, savedOnline, createRoom, joinRoom } from '../net/online.js';
+
+const backdrop = k => h('div.backdrop', { style: { backgroundImage: `url("${url(k)}")` } });
+const soundButton = () => { const b = h('button.plain.corner', { type: 'button', onclick: () => { setSound(!soundOn()); b.textContent = soundOn() ? 'Sound: on' : 'Sound: off'; } }, soundOn() ? 'Sound: on' : 'Sound: off'); return b; };
+
+export function titleScreen(app, next) {
+  music();
+  app.replaceChildren(h('section.title-screen', backdrop('backgrounds/peasant game intro image'), h('div.title-copy', h('h1', 'THE PEASANT GAME'), h('p', '1774. The harvest failed. The lords did not notice.'), h('button.primary.huge', { type: 'button', onclick: next }, 'Hear the proclamation')), soundButton()));
+}
+
+export function proclamation(app, next) {
+  const lines = h('div.lines', { 'aria-live': 'polite' }), foot = h('div.proc-foot');
+  let over = false, current = null;
+  const play = h('button.primary.huge', { type: 'button', onclick: () => { stopNow('mob'); music('intro'); next(); } }, 'PLAY');
+  const finish = () => { if (over) return; over = true; current?.stop(); duck(false); foot.replaceChildren(play); play.focus(); };
+  const skip = h('button.plain', { type: 'button', onclick: () => { finish(); lines.replaceChildren(h('p.now', NARRATION.at(-1))); } }, 'SKIP');
+  foot.append(skip);
+  app.replaceChildren(h('section.proclamation', backdrop('backgrounds/peasant game war'), lines, foot, soundButton()));
+  music('intro', 'mob');
+  (async () => {
+    await sleep(900); if (over) return;
+    duck(true);
+    for (let i = 0; i < NARRATION.length && !over; i++) {
+      const p = h('p.now', NARRATION[i].split(' ').map((w, k) => [h('span', { style: { '--k': k } }, w), ' ']));
+      lines.replaceChildren(p);
+      current = speak(NARRATION[i], i + 1);
+      await current.done;
+      if (!over) await sleep(250);
+    }
+    finish();
+  })();
+}
+
+/* ---------- setup ---------- */
+export function setupScreen(app, { start, back, code }) {
+  music('intro');
+  const memo = store.get('tpg.setup') || {};
+  let tab = code ? 'join' : 'create', where = memo.where || 'online', count = memo.count || 4;
+  const names = Array.from({ length: 6 }, (_, i) => memo.names?.[i] || DEFAULT_NAMES[i]);
+  let online = { name: memo.name || '', room: memo.room || DEFAULT_ROOM, max: memo.max || 6, mode: memo.mode || 'peasant', hide: memo.hide !== false };
+  const save = () => store.set('tpg.setup', { ...online, where, count, names });
+  const body = h('div.sheet-body');
+  const field = (label, input, note) => h('label.field', h('span', label), input, note && h('small', note));
+  const input = (key, max, props = {}) => h('input', { type: 'text', maxLength: max, value: online[key], oninput: e => { online[key] = e.target.value; }, ...props });
+  const choice = (name, value, opts, set) => h('div.choices', { role: 'radiogroup', 'aria-label': name }, opts.map(([v, title, note]) => h('label.choice', h('input', { type: 'radio', name, checked: v === value, onchange: () => { set(v); save(); draw(); } }), h('span', h('b', title), note && h('small', note)))));
+  const busyRun = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { complain(e.message); btn.disabled = false; } };
+
+  function draw() {
+    const kids = [];
+    if (tab === 'create') {
+      kids.push(choice('Where', where, [['online', 'Online', 'Friends join with a code'], ['local', 'One screen', 'Pass and play, works offline']], v => { where = v; }));
+      if (where === 'online') kids.push(field('Your name', input('name', 20, { placeholder: DEFAULT_NAMES[0], autocomplete: 'nickname' })), field('Room name', input('room', 30)));
+      kids.push(field(where === 'online' ? 'Maximum number of players' : 'Number of players', h('div.numbers', { role: 'radiogroup', 'aria-label': 'Players' }, [2, 3, 4, 5, 6].map(n => h('label', h('input', { type: 'radio', name: 'n', checked: n === (where === 'online' ? online.max : count), onchange: () => { if (where === 'online') online.max = n; else count = n; save(); draw(); } }), h('span', String(n)))))));
+      if (where === 'local') kids.push(h('div.names', Array.from({ length: count }, (_, i) => h('label', { style: paint(COLOURS[i]) }, h('img', { src: url(`players/${COLOURS[i]}`), alt: '' }), h('input', { type: 'text', maxLength: 20, value: names[i], 'aria-label': `Name of player ${i + 1}`, oninput: e => { names[i] = e.target.value; } })))));
+      kids.push(choice('Game mode', online.mode, Object.entries(MODES).map(([k, m]) => [k, m.name, m.blurb]), v => { online.mode = v; }));
+      if (where === 'local') kids.push(h('label.check', h('input', { type: 'checkbox', checked: online.hide, onchange: e => { online.hide = e.target.checked; save(); } }), 'Hide the cards when the screen changes hands'));
+      const go = h('button.primary.huge', { type: 'button', onclick: () => busyRun(go, async () => {
+        save();
+        if (where === 'online') { const g = await createRoom({ name: online.name.trim() || DEFAULT_NAMES[0], roomName: online.room, mode: online.mode, max: online.max }); return start(g); }
+        const list = names.slice(0, count).map((n, i) => ({ name: n.trim() || DEFAULT_NAMES[i], colour: COLOURS[i] }));
+        if (new Set(list.map(p => p.name.toLowerCase())).size < count) throw new Error('Two peasants share a name. Change one.');
+        const begin = () => start(new LocalGame({ setup: { mode: online.mode, players: list, hideHands: online.hide } }));
+        if (!savedLocal()) return begin();
+        go.disabled = false;
+        popup({ title: 'Replace the saved game?', body: h('p', 'You have an unfinished game on this screen. Starting a new one throws it away.'), actions: [{ label: 'Start a new game', primary: true, onclick: begin }, { label: 'Keep the old one' }] });
+      }) }, where === 'online' ? 'Open the room' : 'Claim the island');
+      kids.push(go);
+    } else {
+      const codeInput = h('input.code', { type: 'text', maxLength: 6, value: code || '', autocomplete: 'off', spellcheck: false, placeholder: 'ABC123', oninput: e => { code = e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); } });
+      const go = h('button.primary.huge', { type: 'submit' }, 'Join the game');
+      kids.push(h('form.stackform', { onsubmit: e => { e.preventDefault(); busyRun(go, async () => { if ((code || '').length !== 6) throw new Error('A join code has 6 letters and numbers.'); if (!online.name.trim()) throw new Error('Tell us your name first.'); save(); start(await joinRoom(code, online.name.trim())); }); } },
+        field('Join code', codeInput, 'Ask whoever opened the room.'), field('Your name', input('name', 20, { placeholder: DEFAULT_NAMES[1], autocomplete: 'nickname' }), 'Coming back to a game? Use the same name as before.'), go));
+    }
+    fill(body, kids);
+    tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  }
+  const tabs = h('div.tabs', { role: 'tablist' }, [['create', 'CREATE GAME'], ['join', 'JOIN GAME']].map(([k, label]) => h('button', { type: 'button', role: 'tab', 'data-tab': k, onclick: () => { tab = k; draw(); } }, label)));
+  const sl = savedLocal(), so = savedOnline();
+  const resume = (sl || so) && h('div.resume', h('span', 'Unfinished business:'), so && h('button.plain', { type: 'button', onclick: () => start(new OnlineGame(so)) }, `Return to room ${so.code}`), sl && h('button.plain', { type: 'button', onclick: () => start(new LocalGame({ saved: sl })) }, `Resume: ${sl.setup.players.map(p => p.name).join(', ')}`));
+  app.replaceChildren(h('section.setup-screen', backdrop('backgrounds/peasant game war'), h('div.notice', tabs, h('div.sheet', resume, body)), h('button.plain.corner.left', { type: 'button', onclick: back }, 'Back to the intro'), soundButton()));
+  draw();
+}
+
+/* ---------- lobby ---------- */
+export function lobbyScreen(app, game, { play, leave }) {
+  music('intro');
+  const box = h('div.sheet');
+  app.replaceChildren(h('section.setup-screen', backdrop('backgrounds/peasant game war'), h('div.notice', box), soundButton()));
+  const wait = () => box.replaceChildren(h('h2', 'Knocking on the door…'), h('button.plain', { type: 'button', onclick: leave }, 'Give up'));
+  const copy = async (text, said) => { try { await navigator.clipboard.writeText(text); toast(said); } catch { popup({ title: 'Copy this', body: h('p.selectable', text), actions: [{ label: 'Close', primary: true }] }); } };
+  function draw(room, notice) {
+    if (notice) toast(notice);
+    if (room.status !== 'lobby') return play();
+    const me = room.players.find(p => p.id === game.you), host = room.host === game.you, all = room.players.length > 1 && room.players.every(p => p.ready), link = `${location.origin}${location.pathname}?room=${room.code}`;
+    fill(box, h('h2', room.roomName), h('p.small', `${MODES[room.mode].name} mode, up to ${room.max} players. ${MODES[room.mode].blurb}`),
+      h('div.codebox', h('span', 'Join code'), h('strong', room.code), h('button.plain', { type: 'button', onclick: () => copy(link, 'Invitation link copied.') }, 'Copy the invitation link')),
+      h('ul.seats', room.players.map(p => h('li' + (p.online ? '' : '.away'), { style: paint(p.colour) }, h('img.face', { src: url(`players/${p.colour}`), alt: p.colour }), h('b', p.name), h('span', [p.id === room.host && 'Host', !p.online ? 'Wandered off' : p.ready ? 'Ready' : 'Not ready'].filter(Boolean).join(', ')))), Array.from({ length: room.max - room.players.length }, () => h('li.free', h('span', 'An empty stool')))),
+      me && h('div.colours', { role: 'group', 'aria-label': 'Your colour' }, COLOURS.map(c => { const taken = room.players.some(p => p !== me && p.colour === c); return h('button', { type: 'button', disabled: taken, title: taken ? 'Taken' : c, 'aria-label': c, 'aria-pressed': String(me.colour === c), style: paint(c), onclick: () => game.send({ type: 'colour', colour: c }) }); })),
+      h('div.popup-actions', h('button' + (me?.ready ? '.plain' : '.primary'), { type: 'button', onclick: () => game.send({ type: 'ready', ready: !me.ready }) }, me?.ready ? 'Wait, not ready' : 'I am ready'),
+        host && h('button.primary', { type: 'button', disabled: !all, onclick: () => game.send({ type: 'start' }) }, 'Start the game'), h('button.plain', { type: 'button', onclick: leave }, 'Leave the room')),
+      h('p.small', host ? (all ? 'Turn order is drawn by lot when you start.' : 'You can start once at least two peasants are here and everyone is ready.') : 'The host starts the game once everyone is ready.'));
+  }
+  game.onroom = draw; game.onerror = complain; game.onlink = ok => { if (!ok) toast('Connection lost. Getting back in…', { toast: 1, bad: true }); };
+  game.room ? draw(game.room) : wait();
+}

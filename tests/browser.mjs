@@ -1,0 +1,120 @@
+// Plays the game the way people do: by clicking, in a real browser.
+//   npm i --no-save playwright && npm run test:browser
+// 1. a whole pass-and-play game   2. a whole online game with 3 separate browsers,
+// including a reload in the middle  3. save, resume, offline.
+import { spawn } from 'node:child_process';
+import { rmSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { setTimeout as wait } from 'node:timers/promises';
+const require = createRequire(process.env.TOOLS ? process.env.TOOLS + '/' : import.meta.url);
+const { chromium } = require('playwright');
+const PORT = 8798, URL_ = `http://127.0.0.1:${PORT}/`, SHOTS = process.env.SHOTS || '/tmp/tpg-shots';
+mkdirSync(SHOTS, { recursive: true }); rmSync('/tmp/tpg-browser-state', { recursive: true, force: true });
+const srv = spawn('npx', ['wrangler', 'dev', '--port', PORT, '--persist-to', '/tmp/tpg-browser-state', '--show-interactive-dev-session=false'], { detached: true, stdio: 'ignore' });
+for (let i = 0; ; i++) { try { if ((await fetch(URL_ + 'api/health')).ok) break; } catch { /* booting */ } if (i > 80) throw new Error('no server'); await wait(500); }
+const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+const problems = [];
+async function newPage(who, opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 820 }, reducedMotion: 'reduce', ...opts }), page = await ctx.newPage();
+  page.who = who;
+  page.on('pageerror', e => problems.push(`${who}: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error' && !page.expectErrors) problems.push(`${who}: ${m.text()}`); });
+  return page;
+}
+const toSetup = async (page, path = '') => { await page.goto(URL_ + path); await page.click('text=Hear the proclamation'); await page.click('text=SKIP'); await page.click('text=PLAY'); };
+
+// One decision for whoever is looking at this page. Runs inside the page, using only what is on screen.
+const decide = page => page.evaluate(async () => {
+  const { GEO } = await import('/js/engine/geometry.js');
+  const pips = h => { const t = document.querySelector(`.token[data-hex="${h}"] text`); return t ? 6 - Math.abs(7 - t.textContent) : 0; };
+  const worth = e => GEO.vertices[e.dataset.id].hexes.reduce((n, h) => n + pips(h), 0);
+  const q = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)], any = l => l[Math.floor(Math.random() * l.length)];
+  const click = e => { e.dispatchEvent(new MouseEvent('click', { bubbles: true })); return true; };
+  const stats = (window.__stats ??= {}), did = k => { stats[k] = (stats[k] || 0) + 1; return k; };
+  if (q('.victory')) return 'over';
+  if (q('.handover .primary')) { click(q('.handover .primary')); return did('handover'); }
+  if (q('.reveal .primary')) { click(q('.reveal .primary')); return did('reveal'); }
+  const pop = q('dialog.popup');
+  if (pop) {
+    if (pop.querySelector('.person')) { click(any([...pop.querySelectorAll('.person')])); return did('steal'); }
+    const plus = [...pop.querySelectorAll('.pickcard:not(:disabled)')], go = pop.querySelector('.popup-actions .primary');
+    if (go && !go.disabled) { const l = go.textContent; click(go); return did(l); }
+    if (plus.length) { click(any(plus)); return did('pick'); }
+    const keep = pop.querySelector('.popup-actions .plain'); if (keep) click(keep); return did('closed');
+  }
+  if (q('.confirm:not([hidden]) .primary')) { click(q('.confirm .primary')); return did('confirm'); }
+  const spots = all('.spot'); if (spots.length) { click(spots[0].getAttribute('aria-label').startsWith('corner') || spots[0].getAttribute('aria-label').startsWith('settlement') ? spots.sort((a, b) => worth(b) - worth(a))[0] : any(spots)); return did('spot'); }
+  const answers = all('.slip button:not(:disabled)'); if (answers.length && Math.random() < 0.8) { const b = any(answers), l = b.textContent; click(b); return did(l); }
+  const roll = q('.roll'); 
+  const card = q('.devcard.ready'); if (card && Math.random() < 0.6) { click(card); return did('playcard'); }
+  if (!roll.disabled) { click(roll); return did('roll'); }
+  const act = t => all('.act:not(.dim)').find(b => b.textContent.startsWith(t)), end = act('End');
+  if (!end) return 'wait';
+  for (const t of ['City', 'Settlement']) if (act(t)) { click(act(t)); return did(t); }
+  if (act('Draw') && Math.random() < 0.6) { click(act('Draw')); return did('Draw'); }
+  if (act('Road') && Math.random() < 0.45) { click(act('Road')); return did('Road'); }
+  if (act('Trade') && Math.random() < 0.25 && !q('.slip')) {
+    click(act('Trade'));
+    const [others, bank] = document.querySelectorAll('.trade section');
+    const rows = bank.querySelectorAll('.picker'), g = rows[0].querySelector('.pickcard:not(:disabled)');
+    if (g) { click(g); const have = r => +(document.querySelector(`.own [data-stack="${r}"] .count`)?.textContent || 0); click([...document.querySelectorAll('.trade section')[1].querySelectorAll('.picker')[1].querySelectorAll('.pickcard:not(:disabled)')].sort((a, b) => have(a.getAttribute('aria-label')) - have(b.getAttribute('aria-label')))[0]); click(document.querySelectorAll('.trade section')[1].querySelector('.primary')); return did('banktrade'); }
+    if (Math.random() < 0.8) { click(document.querySelector('.popup-actions .plain')); return did('looked at trades'); }
+    const give = others.querySelectorAll('.picker')[0].querySelector('.pickcard:not(:disabled)'); if (give) click(give);
+    const want = document.querySelectorAll('.trade section')[0].querySelectorAll('.picker')[1].querySelectorAll('.pickcard:not(:disabled)'); if (want.length) click(any([...want]));
+    const send = [...document.querySelectorAll('.trade section .primary')].find(b => b.textContent === 'Send the offer');
+    if (send && !send.disabled) { click(send); return did('offer'); }
+    return did('trade abandoned');
+  }
+  click(end); return did('End turn');
+});
+async function playAll(pages, { until = () => false, max = 9000 } = {}) {
+  let idle = 0;
+  for (let n = 0; n < max; n++) {
+    const said = await Promise.all(pages.map(decide));
+    if (said.some(s => s === 'over')) return n;
+    if (await until(n)) return n;
+    idle = said.every(s => s === 'wait') ? idle + 1 : 0;
+    if (idle > 400) { await pages[0].screenshot({ path: `${SHOTS}/stuck.png` }); throw new Error('stuck: nobody can move'); }
+    await wait(4);
+  }
+  await pages[0].screenshot({ path: `${SHOTS}/stuck.png` });
+  throw new Error('game never ended: ' + JSON.stringify(await stats(pages)));
+}
+const stats = async pages => { const t = {}; for (const p of pages) for (const [k, v] of Object.entries(await p.evaluate(() => window.__stats || {}))) t[k] = (t[k] || 0) + v; return t; };
+
+try {
+  // 1. one screen, four peasants
+  const solo = await newPage('solo');
+  await toSetup(solo); await solo.click('text=One screen'); await solo.click('.numbers label:nth-child(3)'); await solo.click('text=Claim the island');
+  await playAll([solo]); await wait(300); await solo.screenshot({ path: `${SHOTS}/local-victory.png` });
+  console.log('ok  pass-and-play game finished:', await solo.textContent('.victory h2'), JSON.stringify(await stats([solo])));
+
+  // 2. three browsers, one room
+  const pages = await Promise.all(['Ada', 'Bram', 'Cleo'].map(n => newPage(n)));
+  await toSetup(pages[0]); await pages[0].fill('.field:has-text("Your name") input', 'Ada'); await pages[0].click('text=Open the room');
+  const code = (await pages[0].textContent('.codebox strong')).trim(); assert.match(code, /^[A-Z0-9]{6}$/);
+  for (const p of pages.slice(1)) { await toSetup(p, `?room=${code}`); assert.equal(await p.inputValue('input.code'), code); await p.fill('.field:has-text("Your name") input', p.who); await p.click('button:has-text("Join the game")'); await p.waitForSelector('.codebox'); }
+  assert.ok(await pages[0].isDisabled('button:has-text("Start the game")'));
+  for (const p of pages) await p.click('text=I am ready');
+  await pages[0].screenshot({ path: `${SHOTS}/lobby.png` });
+  await pages[0].click('button:has-text("Start the game")'); await Promise.all(pages.map(p => p.waitForSelector('.table .board')));
+  let steps = 0; await playAll(pages, { until: async () => ++steps > 260 });
+  // reload one browser in mid-game: it must land back in its own seat
+  const seat = await pages[1].textContent('.own h3'); await pages[1].reload(); await toSetup(pages[1]); await pages[1].click(`text=Return to room ${code}`); await pages[1].waitForSelector('.own h3');
+  assert.equal(await pages[1].textContent('.own h3'), seat); console.log('ok  reload put', seat, 'back in the same seat');
+  await playAll(pages); await wait(600);
+  const boards = await Promise.all(pages.map(p => p.evaluate(() => [document.querySelectorAll('.building').length, document.querySelectorAll('.board .road').length, document.querySelector('.robber').getAttribute('transform')].join('|'))));
+  assert.equal(new Set(boards).size, 1, 'boards differ: ' + boards);
+  await pages[2].screenshot({ path: `${SHOTS}/online-victory.png` });
+  console.log('ok  online game finished, boards identical:', await pages[2].textContent('.victory h2'), JSON.stringify(await stats(pages)));
+
+  // 3. leave a local game, resume it, then do it all again without a network
+  await solo.click('.victory button:has-text("Play again")'); let k = 0; await playAll([solo], { until: async () => ++k > 60 });
+  const snap = () => solo.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return JSON.stringify([s.seq, s.buildings, s.roads, s.players.map(p => p.res)]); });
+  const before = await snap(); solo.expectErrors = true; await solo.context().setOffline(true); await solo.reload();
+  await solo.click('text=Hear the proclamation'); await solo.click('text=SKIP'); await solo.click('text=PLAY'); await solo.click('text=Resume:');
+  await solo.waitForSelector('.table'); assert.equal(await snap(), before); await solo.waitForTimeout(400); k = 0; await playAll([solo], { until: async () => ++k > 60 }); assert.notEqual(await snap(), before);
+  console.log('ok  saved game resumed and played on, offline');
+  assert.deepEqual(problems, []); console.log('ok  no browser errors');
+} catch (e) { console.error('FAILED', e, problems); process.exitCode = 1; } finally { await browser.close(); try { process.kill(-srv.pid, 'SIGTERM'); } catch { /* gone */ } }

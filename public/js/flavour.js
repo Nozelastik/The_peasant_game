@@ -1,0 +1,59 @@
+// All the words. Change the jokes here; nothing else depends on them.
+
+export const NARRATION = [
+  'In the Year of Our Lord, Seventeen Hundred and Seventy-Four, the harvest failed. The fields withered, the granaries emptied, and the people starved.',
+  'Their lords feasted while the peasants suffered. And so, the people rose.',
+  'Across the sea, rumours spoke of an island: fertile, wealthy, and free from kings.',
+  'The peasants fled to claim it. That island lies before thee.',
+  'Build thy roads. Raise thy settlements. Claim thy fortune.',
+  'This is thy island. This is thy conquest.',
+];
+export const DEFAULT_NAMES = ['Mudwick', 'Greta Turnip', 'Old Osric', 'Bellow Anne', 'Piers the Damp', 'Widow Crumb'];
+export const DEFAULT_ROOM = 'The Damp Assembly';
+
+export const RES_NAME = { wood: 'wood', brick: 'brick', sheep: 'sheep', wheat: 'wheat', ore: 'ore' };
+export const DEV = {
+  knight: { name: 'Knight', text: 'Move the robber and steal a card from someone next to him. Counts toward the Largest Army.' },
+  roadBuilding: { name: 'Road Building', text: 'Build up to two roads for free.' },
+  yearOfPlenty: { name: 'Year of Plenty', text: 'Take any two resources from the bank.' },
+  monopoly: { name: 'Monopoly', text: 'Name a resource. Everyone else hands over all of theirs.' },
+  victoryPoint: { name: 'Victory Point', text: 'Worth one point. It stays secret until the game ends, and counts by itself.' },
+};
+export const AWARD = { longestRoad: 'Longest Road', largestArmy: 'Largest Army' };
+
+const pick = l => l[Math.floor(Math.random() * l.length)];
+export const listRes = res => Object.entries(res).filter(([, n]) => n).map(([r, n]) => `${n} ${RES_NAME[r]}`).join(', ');
+const ROLL = { 2: ['Two. A pathetic number.'], 3: ['Three. The goat rolled better.'], 12: ['Twelve. Someone mark the calendar.'], 7: ['Seven. The robber stirs. Hide your turnips.', 'Seven. A cold wind, and a man with a sack.'] };
+
+// Log lines. n(i) gives a player's name.
+export const LOG = {
+  start: () => 'Lots are drawn. The boats scrape ashore.',
+  setupTurn: (e, n) => `${n(e.p)} looks for somewhere dry.`,
+  turn: (e, n) => pick([`${n(e.p)}'s turn.`, `${n(e.p)} shuffles forward.`, `All eyes on ${n(e.p)}.`]),
+  dice: (e, n) => { const t = e.d[0] + e.d[1]; return `${n(e.p)} rolls ${t}. ${ROLL[t] ? pick(ROLL[t]).replace(/^\w+\. /, '') : ''}`.trim(); },
+  gain: (e, n) => `${n(e.p)} gathers ${listRes(e.res)}.`,
+  nothing: () => pick(['Nobody gets anything. As usual.', 'The land provides nothing. Typical.']),
+  bankEmpty: e => `The bank is out of ${RES_NAME[e.res]}. Complaints may be addressed to the sea.`,
+  discard: (e, n) => `${n(e.p)} throws away ${listRes(e.res)}.`,
+  robber: (e, n) => `${n(e.p)} sends the robber elsewhere.`,
+  steal: (e, n) => `${n(e.p)} steals ${e.res ? RES_NAME[e.res] : 'a card'} from ${n(e.from)}.`,
+  noSteal: () => 'The robber finds nobody worth robbing.',
+  build: (e, n) => ({
+    road: pick([`${n(e.p)} builds a road. It mostly goes somewhere.`, `${n(e.p)} builds a road.`]),
+    settlement: pick([`${n(e.p)} raises a settlement. The roof is optimistic.`, `${n(e.p)} raises a settlement.`]),
+    city: pick([`${n(e.p)} builds a city. It has a second chicken.`, `${n(e.p)} upgrades to a city.`]),
+  })[e.type],
+  buyDev: (e, n) => `${n(e.p)} draws a development card.`,
+  playDev: (e, n) => `${n(e.p)} plays ${DEV[e.card].name}.`,
+  plenty: (e, n) => `${n(e.p)} takes ${listRes(e.res)} from the bank.`,
+  monopoly: (e, n) => { const t = e.taken.reduce((a, b) => a + b, 0); return t ? `${n(e.p)} seizes all the ${RES_NAME[e.res]}: ${t} in total.` : `${n(e.p)} demands ${RES_NAME[e.res]}. Nobody has any. Awkward.`; },
+  bankTrade: (e, n) => `${n(e.p)} gives the bank ${e.rate} ${RES_NAME[e.give]} for 1 ${RES_NAME[e.get]}.`,
+  offer: (e, n) => `${n(e.p)} offers ${listRes(e.give)} for ${listRes(e.want)}${e.to === null ? '' : ` to ${n(e.to)}`}.`,
+  willing: (e, n) => `${n(e.p)} would take that deal.`,
+  decline: (e, n) => `${n(e.p)} declines ${n(e.from)}'s offer.`,
+  offerDead: (e, n) => `Nobody wants ${n(e.p)}'s offer.`,
+  cancelOffer: (e, n) => `${n(e.p)} withdraws the offer.`,
+  trade: (e, n) => `${n(e.p)} and ${n(e.with)} trade ${listRes(e.give)} for ${listRes(e.want)}.`,
+  award: (e, n) => (e.p === null ? `Nobody holds the ${AWARD[e.award]} any more.` : `${n(e.p)} takes the ${AWARD[e.award]}${e.from === null ? '' : ` from ${n(e.from)}`}.`),
+  win: (e, n) => `${n(e.p)} rules the island. Meet the new lord.`,
+};
