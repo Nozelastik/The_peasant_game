@@ -2,7 +2,7 @@
 import { h, fill, $, sleep, reduced, store, complain, toast, popup } from './dom.js';
 import { url, paint } from './assets.js';
 import { MODES, COLOURS, MAX_PLAYERS } from '../engine/config.js';
-import { NARRATION, NARRATION_AT, DEFAULT_NAMES, DEFAULT_ROOM } from '../flavour.js';
+import { NARRATION, NARRATION_AT, NARRATION_PACE, DEFAULT_NAMES, DEFAULT_ROOM } from '../flavour.js';
 import { music, stopNow, proclaim, duck, soundOn, setSound } from './sound.js';
 import { LocalGame, savedLocal } from '../net/local.js';
 import { OnlineGame, savedOnline, createRoom, joinRoom } from '../net/online.js';
@@ -25,8 +25,8 @@ export function proclamation(app, next) {
   app.replaceChildren(h('section.proclamation', backdrop('backgrounds/peasant game war'), lines, foot, soundButton()));
   music('intro', 'mob'); duck(true);
   stop = proclaim(NARRATION_AT, i => {
-    const words = NARRATION[i].split(' '), pace = Math.min(420, ((NARRATION_AT[i + 1] - NARRATION_AT[i]) * 850) / words.length);      // words appear as they are spoken
-    lines.replaceChildren(h('p.now', { style: { '--pace': pace + 'ms' } }, words.map((w, k) => [h('span', { style: { '--k': k } }, w), ' '])));
+    const words = NARRATION[i].split(' ');
+    lines.replaceChildren(h('p.now', { style: { '--pace': NARRATION_PACE[i] + 'ms' } }, words.map((w, k) => [h('span', { style: { '--k': k } }, w), ' '])));
   }, finish);
 }
 

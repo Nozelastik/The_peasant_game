@@ -23,7 +23,7 @@ The number sits in the middle, so keep the centre calm. The board is tilted, so 
 |---|---|
 | `wood` `brick` `sheep` `wheat` `ore` | Resource fronts |
 | `dev-knight` `dev-roadBuilding` `dev-yearOfPlenty` `dev-monopoly` `dev-victoryPoint` | Development fronts |
-| `fortune-ugly` `fortune-sewers` `fortune-affair` `fortune-earthquake` `fortune-silos` `fortune-king` `fortune-riot` `fortune-daughter` `fortune-rocks` `fortune-rinderpest` `fortune-plague` `fortune-elNino` `fortune-sorcerer` `fortune-tipoff` `fortune-workers` `fortune-rats` | **Only the picture for the window at the top**, 500 × 360 px. The game prints the text underneath |
+| `fortune-ugly` `fortune-sewers` `fortune-affair` `fortune-earthquake` `fortune-silos` `fortune-king` `fortune-riot` `fortune-daughter` `fortune-panhandler` `fortune-rocks` `fortune-rinderpest` `fortune-plague` `fortune-elNino` `fortune-sorcerer` `fortune-tipoff` `fortune-workers` `fortune-rats` | **Only the picture for the window at the top**, 500 × 360 px. The game prints the text underneath |
 | `fortune` | The blank fortune card itself, if you want another frame |
 | `back-resource` `back-dev` `back-fortune` | The backs |
 | `shine` | Optional transparent layer over every front: foil, dirt, stains |
@@ -35,19 +35,20 @@ On resource and development cards, draw the title into the picture: the game doe
 | File | |
 |---|---|
 | `settlement` `city` `road` `robber` | One picture for everybody. Settlement is square, city 156 × 136, robber 90 × 130, road is a flat horizontal strip 160 × 34 |
-| `road-top` | The road seen from above only, for roads pointing straight at you. Same size as `road` |
-| `settlement-red`, `city-blue`, `road-green`, … | One per player colour: `red` `blue` `ochre` `green` `white` `purple` |
+| `road-down` | A road pointing straight at you: its top and the cut end. Upright, 40 × 180 |
+| `settlement-red`, `city-blue`, `road-green`, … | One per player colour: `red` `blue` `green` `orange` |
 
-An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted automatically. A `.png` cannot, so make all six colours or players will look alike.
+An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted automatically. A `.png` cannot, so make all four colours or players will look alike.
 
 ## Everything else
 
 | File | |
 |---|---|
-| `players/red` … `players/purple` | Portraits, square |
+| `players/red` `blue` `green` `orange` | Portraits, square |
 | `board/sea` `board/frame` `board/table` | Water, wooden border, tabletop |
 | `board/token` | The disc under each number |
 | `board/tile-border` | Optional transparent frame drawn over every hex, 600 × 693 |
+| `ports/wake` | Shadow and ripples under each boat |
 | `ports/boat` | The boat at every harbour. `ports/wood`, `ports/any`… replace single ones |
 | `dice/1` … `dice/6` | Dice faces, square |
 | `ui/raft` `ui/paper` `ui/tray` | Player panels, notices, dice tray |

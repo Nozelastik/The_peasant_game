@@ -50,7 +50,7 @@ The server decides everything online. Browsers send intentions, the server check
 
 ## Known limits
 
-- **The beginner setup favours some colours.** In 300 simulated 4-player games with simple bots, ochre and red won about 32% each, white 21% and blue 15%. Turn order made little difference (23 to 28%). Colours are drawn at random every game, so nobody is stuck with the weak one, but a single game is not even. Knight mode came out at 22 to 27% per seat.
+- **The beginner setup favours some colours.** In 400 simulated 4-player games with simple bots, red won 39%, orange 25%, green 23% and blue 13%. Turn order made little difference (22 to 29%). Colours are drawn at random every game, so nobody is stuck with the weak one, but a single game is not even. Knight mode came out at 23 to 27% per seat.
 - The limit of 4 players is `MAX_PLAYERS` in `config.js`. Bank and deck sizes for 5 and 6 are still there, but the table layout is now tuned for 4.
 - Anyone with the room code can claim the seat of a player who is offline by typing that name. That is what makes reconnecting from another device easy; it assumes friends.
 - Offline play has sound effects but no music.

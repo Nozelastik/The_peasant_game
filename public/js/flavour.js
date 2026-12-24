@@ -9,7 +9,9 @@ export const NARRATION = [
   'This is thy island. This is thy conquest.',
 ];
 // When each line starts in assets/narration/proclamation.mp3, in seconds, and when the recording ends.
-export const NARRATION_AT = [0.3, 10.9, 17.05, 24.75, 30.2, 34, 37.5];
+export const NARRATION_AT = [0.3, 10.9, 17.05, 24.5, 29.6, 33.7, 37.5];
+// Speed at which the words of each line appear, in ms per word. The last three hurry you along.
+export const NARRATION_PACE = [330, 330, 330, 95, 95, 95];
 export const DEFAULT_NAMES = ['Mudwick', 'Greta Turnip', 'Old Osric', 'Bellow Anne', 'Piers the Damp', 'Widow Crumb'];
 export const DEFAULT_ROOM = 'The Damp Assembly';
 

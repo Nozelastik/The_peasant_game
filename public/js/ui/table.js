@@ -28,9 +28,9 @@ export function mountTable(app, game, { exit }) {
     pile: h('div.pile', { role: 'img' }), bank: h('div.pile.bankpile', { role: 'img' }), fortune: h('div.pile', { role: 'img' }), actions: h('div.actions'), drought: h('div.drought', { hidden: true }), link: h('div.linkdown', { hidden: true }, 'Connection lost. Getting back in…'),
   };
   const dice = createDice();
-  const root = h('div.table', el.others,
+  const root = h('div.table', h('div.left', el.others, h('div.piles', el.pile, el.fortune, el.bank)),
     h('section.middle', el.ribbon, el.boardHost, el.banner, el.confirm, el.drought, el.offers, el.link),
-    h('aside.side', { 'aria-label': 'Dice and actions' }, h('div.tray', dice.el, el.total), el.roll, h('div.piles', el.pile, el.fortune, el.bank), el.actions,
+    h('aside.side', { 'aria-label': 'Dice and actions' }, h('div.tray', dice.el, el.total), el.roll, el.actions,
       h('div.sidefoot', h('button.plain', { type: 'button', onclick: menu }, 'Menu'), h('button.plain.soundbtn', { type: 'button', onclick: () => setSound(!soundOn()) }))),
     el.mine, el.hold);
   app.replaceChildren(root);
@@ -59,7 +59,6 @@ export function mountTable(app, game, { exit }) {
     banner(text, p) {
       if (document.hidden) return;
       el.banner.textContent = text; el.banner.style.setProperty('--c', p === null || p === undefined ? '#6d1f1b' : paint(view.players[p].colour)['--c']);
-      el.banner.classList.toggle('pale', p !== null && p !== undefined && ['white', 'ochre'].includes(view.players[p].colour));
       el.banner.getAnimations().forEach(a => a.cancel());
       el.banner.animate(reduced() ? [{ opacity: 1 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }] : [{ transform: 'translate(-50%,-50%) translateX(-70px) rotate(-3deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) rotate(-2deg)', opacity: 1, offset: 0.18 }, { transform: 'translate(-50%,-50%) rotate(-2deg)', opacity: 1, offset: 0.78 }, { transform: 'translate(-50%,-50%) translateX(60px) rotate(-1deg)', opacity: 0 }], { duration: 1500, easing: 'ease-out' });
     },
@@ -104,7 +103,7 @@ export function mountTable(app, game, { exit }) {
   const fan = (n, back, max) => h('div.fan', { style: { '--n': Math.min(n, max) } }, Array.from({ length: Math.min(n, max) }, (_, i) => h('div.slot', { style: { '--i': i } }, card(null, back))), n ? h('b.count', String(n)) : h('div.slot.none', { style: { '--i': 0 } }));
   const pieces = p => h('div.stock', ['road', 'settlement', 'city'].map(k => { const i = h('span.piece', { title: `${p.left[k]} ${k === 'city' ? 'cities' : k + 's'} left to build`, style: paint(p.colour) }); i.innerHTML = pieceIcon(k, p.colour, k === 'road' ? 32 : 24, k === 'road' ? 9 : 24); i.append(h('b', String(p.left[k]))); return i; }));
   const awards = i => [['longestRoad', 'len', 'Road'], ['largestArmy', 'n', 'Army']].filter(([k]) => view[k].p === i).map(([k, n, short]) => h('span.award', { title: `${AWARD[k]}, worth 2 points` }, `${i === view.me ? AWARD[k] : short} ${view[k][n]}`));
-  const vp = (p, i) => h('div.vp' + (['ochre', 'white'].includes(p.colour) ? '.pale' : ''), { title: 'Victory points everyone can see' }, h('b', String(p.points)), h('small', 'VP'));
+  const vp = (p, i) => h('div.vp', { title: 'Victory points everyone can see' }, h('b', String(p.points)), h('small', 'VP'));
   const played = p => h('div.played', { 'data-zone': 'played' }, Object.entries(p.played.reduce((a, c) => ({ ...a, [c]: (a[c] || 0) + 1 }), {})).map(([c, n]) => h('span.mini.big', { title: `${DEV[c].name}, played ${n} time${n > 1 ? 's' : ''}` }, card(c), n > 1 && h('b', String(n)))));
 
   function renderPanels(prev) {
@@ -187,7 +186,7 @@ export function mountTable(app, game, { exit }) {
     if (!view) return;
     if (!mode) mode = forced();
     const locked = busy || waiting;
-    const btn = (label, what, fn, cost) => { const no = why(what); return h('button.act' + (no || locked ? '.dim' : '') + (mode?.what === what && !mode.forced ? '.on' : ''), { type: 'button', title: no || '', 'aria-disabled': no ? 'true' : 'false', onclick: () => { if (no) return complain(no); if (!busy && !waiting) fn(); } }, h('span', label), cost === 'or' ? h('span.minis', FORTUNE_COST.flatMap((r, i) => [i > 0 && h('i.or', 'or'), h('span.mini', card(r))])) : cost && miniCards(cost)); };
+    const btn = (label, what, fn, cost) => { const no = why(what); return h('button.act' + (no || locked ? '.dim' : '') + (mode?.what === what && !mode.forced ? '.on' : ''), { type: 'button', title: no || '', 'aria-disabled': no ? 'true' : 'false', onclick: () => { if (no) return complain(no); if (!busy && !waiting) fn(); } }, h('span', label), cost === 'or' ? h('span.minis', FORTUNE_COST.flatMap((r, i) => [i > 0 && h('i.or', 'or'), h('span.mini', card(r))])) : cost && h('span.minis', RESOURCES.flatMap(r => Array.from({ length: cost[r] || 0 }, () => h('span.mini', card(r)))))); };
     el.roll.disabled = !(myTurn() && view.phase === 'roll') || locked;
     el.roll.classList.toggle('call', !el.roll.disabled);
     const canCounter = game.kind === 'online' && !myTurn() && view.phase === 'main' && view.players[view.me].resCount;

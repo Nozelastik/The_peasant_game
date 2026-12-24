@@ -4,6 +4,7 @@
 //   ['discard', n]            the player chooses n cards to lose (or all, if they hold fewer)
 //   ['pick', n]               the player takes any n resources from the bank
 //   ['gain', 'ore', n]        from the bank
+//   ['gainRandom', n]         random cards from the bank
 //   ['everyone', 'wheat', n]  every player gains from the bank
 //   ['loseRandom', n]         random cards
 //   ['loseAll'] / ['loseAll', 'wheat']
@@ -24,12 +25,13 @@ export const FORTUNE = {
   king: { copies: 5, text: 'The king is happy with your work on the island. He sends his regards, and some well deserved supplies. Take three resources of your choice from the bank.', does: [['pick', 3]] },
   riot: { copies: 2, text: "Lowlife peasants not happy with Macron's rule are setting the caravan stops on fire and vandalizing the city market. Discard three cards but take a brick (they threw it at you, might as well keep it).", does: [['discard', 3], ['gain', 'brick', 1]] },
   daughter: { copies: 3, text: 'Somehow, your daughter managed to marry a wealthy Prince. Pick 3 resources of your choice.', does: [['pick', 3]] },
+  panhandler: { copies: 3, text: 'You look so bad someone thought you were panhandling. He gave you 2 random resources.', does: [['gainRandom', 2]] },
   rocks: { copies: 2, text: "Some peasants are throwing rocks at your castle because you're not \u201ctreating them right\u201d. Now you have rocks. Draw two rocks.", does: [['gain', 'ore', 2]] },
   rinderpest: { copies: 1, text: "The European Rinderpest is decimating cattle populations. Sheep pastures won't produce for the next 4 rolls of the dice.", does: [['noProduction', 'sheep', 4]] },
   plague: { copies: 1, text: 'The plague is hitting your colonies. Lose one settlement. If you only have cities, degrade one to a settlement.', does: [['loseTown']] },
   elNino: { copies: 1, text: 'El Ni\u00f1o weather brought sunny skies all summer. Everyone draws one wheat and one sheep.', does: [['everyone', 'wheat', 1], ['everyone', 'sheep', 1]] },
   sorcerer: { copies: 5, text: 'A sorcerer is doing some weird incantations in front of your house. Should you trust him?', does: [['sorcerer']] },
-  tipoff: { copies: 3, text: "You got tipped off. You know where the robber lives. Go pay him a visit, then move him where you'd like.", does: [['robber']] },   // copies not specified yet
+  tipoff: { copies: 3, text: "You got tipped off. You know where the robber lives. Go pay him a visit, then move him where you'd like.", does: [['robber']] },
   workers: { copies: 3, text: 'A new force of enslaved workers just arrived. Build one road for free.', does: [['freeRoad', 1]] },
   rats: { copies: 3, text: 'Rats. An infestation. Lose one random resource.', does: [['loseRandom', 1]] },
 };

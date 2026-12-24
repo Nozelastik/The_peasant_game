@@ -5,7 +5,7 @@
 export const RESOURCES = ['wood', 'brick', 'sheep', 'wheat', 'ore'];
 export const DEV_TYPES = ['knight', 'roadBuilding', 'yearOfPlenty', 'monopoly', 'victoryPoint'];
 export const MAX_PLAYERS = 4;      // the 5-6 player bank and deck sizes below are kept for later
-export const COLOURS = ['red', 'blue', 'ochre', 'white', 'green', 'purple'];
+export const COLOURS = ['red', 'blue', 'orange', 'green'];
 
 export const COSTS = {
   road: { wood: 1, brick: 1 },
@@ -42,8 +42,8 @@ const NUMBERS = [8, 11, 6, 3, 4, 9, 10, 5, 12, 11, 5, 2, 9, 4, 8, 6, 3, 10];
 const START = {
   red: [[5, 'left'], [16, 'left']],
   blue: [[17, 'left'], [15, 'left']],
-  ochre: [[8, 'left'], [10, 'up']],
-  white: [[13, 'left'], [18, 'left']],      // sits out when fewer than four play
+  orange: [[8, 'left'], [10, 'up']],
+  green: [[13, 'left'], [18, 'left']],      // white in the rulebook; sits out when fewer than four play
 };
 
 const PEASANT = {

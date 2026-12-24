@@ -26,7 +26,7 @@ export function pieceSVG(kind, colour, w, h, stretch) {
 export const pieceIcon = (kind, colour, w, h) => { const s = pieceSVG(kind, colour, w, h, kind === 'road'); return s.startsWith('<image') ? `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${s}</svg>` : s; };
 
 export const PAINT = {
-  red: ['#a32a22', '#cf6357', '#641712'], blue: ['#2f5b86', '#6592bb', '#1a3653'], ochre: ['#d1912a', '#f0c36a', '#87580f'],
-  green: ['#4d7a3a', '#86b067', '#2b4a1f'], white: ['#d8d0bd', '#fffaf0', '#8f8772'], purple: ['#6d4580', '#a17bb3', '#40254d'],
+  red: ['#a32a22', '#cf6357', '#641712'], blue: ['#2f5b86', '#6592bb', '#1a3653'],
+  orange: ['#d56a1e', '#f5a45f', '#83390a'], green: ['#4d7a3a', '#86b067', '#2b4a1f'],
 };
 export const paint = c => ({ '--c': PAINT[c][0], '--c-lit': PAINT[c][1], '--c-dark': PAINT[c][2] });

@@ -30,18 +30,23 @@ test('beginner board: land, numbers and harbours of the 2025 French edition', ()
   const at = (h, side) => s.ports.find(p => p.edge === GEO.hexes[h].edges[side])?.type;
   assert.deepEqual([at(0, 5), at(1, 0), at(6, 0), at(11, 1), at(15, 2), at(17, 2), at(16, 3), at(12, 4), at(3, 4)], ['any', 'sheep', 'any', 'any', 'brick', 'wood', 'any', 'wheat', 'ore']);
 });
+test('hidden points win the game the moment they reach 12 on your turn', () => {
+  const s = blank(); [0, 5, 10, 25].forEach(v => { s.buildings[v] = { p: 0, type: 'city' }; }); s.buildings[30] = { p: 0, type: 'settlement' }; s.players[0].dev = [1, 1].map(turn => ({ type: 'victoryPoint', turn })); s.deck = ['victoryPoint']; give(s, 0, { sheep: 1, wheat: 1, ore: 1 });
+  assert.equal(R.viewFor(s, 0).players[0].points, 9); assert.equal(R.viewFor(s, 1).players[0].hiddenPoints, undefined);
+  const t = act(s, 0, { type: 'buyDev' }); assert.equal(t.winner, 0); assert.equal(R.viewFor(t, 1).players[0].points, 12);
+});
 test('beginner setup: everything is placed, colours are random, no placement and no amendment', () => {
   const seen = new Set(), firsts = new Set();
   for (let seed = 0; seed < 40; seed++) {
     const s = newGame(4, seed, 'peasant'); seen.add(s.players[0].colour); firsts.add(s.turn);
-    assert.equal(s.phase, 'roll'); assert.deepEqual(s.players.map(p => p.colour).sort(), ['blue', 'ochre', 'red', 'white']);
+    assert.equal(s.phase, 'roll'); assert.deepEqual(s.players.map(p => p.colour).sort(), ['blue', 'green', 'orange', 'red']);
     s.players.forEach((p, i) => { assert.deepEqual(p.left, { road: 13, settlement: 3, city: 4 }); assert.equal(R.count(p.res), 3); assert.equal(R.publicPoints(s, i), 2); });
     const of = c => s.players.find(p => p.colour === c).res;
     assert.deepEqual(of('blue'), res({ brick: 1, ore: 1, wheat: 1 }));       // the rulebook's own example
-    assert.deepEqual(of('red'), res({ wheat: 1, sheep: 1, wood: 1 })); assert.deepEqual(of('ochre'), res({ brick: 1, sheep: 1, wheat: 1 })); assert.deepEqual(of('white'), res({ wheat: 1, brick: 2 }));
+    assert.deepEqual(of('red'), res({ wheat: 1, sheep: 1, wood: 1 })); assert.deepEqual(of('orange'), res({ brick: 1, sheep: 1, wheat: 1 })); assert.deepEqual(of('green'), res({ wheat: 1, brick: 2 }));
     for (const v of Object.keys(s.buildings)) assert.ok(GEO.vertices[v].adj.every(a => !s.buildings[a]));
     Object.entries(s.roads).forEach(([e, p]) => assert.ok([GEO.edges[e].a, GEO.edges[e].b].some(v => s.buildings[v]?.p === p)));
-    assert.ok(!newGame(3, seed, 'peasant').players.some(p => p.colour === 'white'));
+    assert.ok(!newGame(3, seed, 'peasant').players.some(p => p.colour === 'green'));
   }
   assert.equal(seen.size, 4); assert.equal(firsts.size, 4);
 });
@@ -334,10 +339,10 @@ test('extorting closes the desert for that robber move', () => {
   no(t, 0, { type: 'moveRobber', at: d }, /extortionists/);
 });
 /* ---------- fortune cards ---------- */
-const COPIES = { ugly: 5, sewers: 3, affair: 3, earthquake: 2, silos: 2, king: 5, riot: 2, daughter: 3, rocks: 2, rinderpest: 1, plague: 1, elNino: 1, sorcerer: 5, tipoff: 3, workers: 3, rats: 3 };
+const COPIES = { ugly: 5, sewers: 3, affair: 3, earthquake: 2, silos: 2, king: 5, riot: 2, daughter: 3, panhandler: 3, rocks: 2, rinderpest: 1, plague: 1, elNino: 1, sorcerer: 5, tipoff: 3, workers: 3, rats: 3 };
 const draw = (card, hand = {}, seed = 2) => { const s = blank(); s.buildings[20] = { p: 0, type: 'settlement' }; s.buildings[45] = { p: 0, type: 'settlement' }; give(s, 0, { wheat: 1, ...hand }); if (hand.wheat) give(s, 0, { wheat: 1 }); s.fortune = [card]; return act(s, 0, { type: 'fortune', pay: 'wheat' }, seeded(seed)); };
 test('fortune: copies, cost, two per turn, used cards come back', () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(FORTUNE).map(([k, c]) => [k, c.copies])), COPIES); assert.equal(newGame().fortune.length, 44);
+  assert.deepEqual(Object.fromEntries(Object.entries(FORTUNE).map(([k, c]) => [k, c.copies])), COPIES); assert.equal(newGame().fortune.length, 47);
   const s = blank(); give(s, 0, { wheat: 1, wood: 3 }); s.fortune = ['rocks', 'rocks']; s.fortuneUsed = ['king'];
   no(s, 0, { type: 'fortune', pay: 'ore' });
   let t = act(s, 0, { type: 'fortune', pay: 'wheat' }); no(t, 0, { type: 'fortune', pay: 'wheat' }, /no wheat/); t = act(t, 0, { type: 'fortune', pay: 'wood' });
@@ -356,6 +361,7 @@ test('fortune: cards that take', () => {
 test('fortune: cards that give', () => {
   for (const k of ['king', 'daughter']) { let s = draw(k); assert.equal(s.phase, 'pick'); no(s, 0, { type: 'endTurn' }); no(s, 0, { type: 'pickRes', res: { ore: 2 } }, /exactly 3/); s = act(s, 0, { type: 'pickRes', res: { ore: 2, wood: 1 } }); assert.deepEqual(s.players[0].res, res({ ore: 2, wood: 1 })); assert.equal(s.phase, 'main'); }
   assert.equal(draw('rocks').players[0].res.ore, 2);
+  assert.equal(R.count(draw('panhandler').players[0].res), 2);
   draw('elNino').players.forEach(p => assert.deepEqual(p.res, res({ wheat: 1, sheep: 1 })));
   let s = draw('workers'); assert.equal(s.phase, 'freeRoads'); s = act(s, 0, { type: 'build', what: 'road', at: GEO.vertices[20].edges[0] }); assert.equal(s.phase, 'main'); assert.equal(s.players[0].left.road, 14);
   s = draw('tipoff'); assert.equal(s.phase, 'robber');

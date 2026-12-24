@@ -135,12 +135,13 @@ const pieces = {
       + path('M6 108L60 132L150 112V122L60 143L6 118Z', '#a09272') + path('M6 108L60 132V143L6 118Z', '#c3b48f') + path('M20 114v8M34 120v8M48 127v8M80 128v9M104 122v9M128 117v9', 'none', INK, 2);
   })(), 'overflow="visible"'),
   road: svg(160, 34, path('M5 13Q3 6 10 5L150 4Q158 6 156 14L154 26Q152 32 146 31L14 32Q6 30 5 24Z', V.d) + path('M5 11Q4 5 10 4L150 3Q157 5 155 12Q154 19 147 18L14 19Q6 18 5 11Z', V.c) + path('M20 9L70 8M88 12L140 10M30 14L58 14', 'none', V.l, 2.6) + path('M44 4v15M112 3v16', 'none', INK, 2.5), 'preserveAspectRatio="none"'),
-  // seen end-on: a road pointing straight at you shows only its top
-  'road-top': svg(160, 34, path('M5 17Q3 6 12 5L148 5Q157 6 155 17Q157 28 148 29L12 29Q3 28 5 17Z', V.c) + path('M20 11L70 10M88 14L140 12M30 22L74 23M96 23L134 22', 'none', V.l, 2.6) + path('M44 6v22M112 6v22M78 6v22', 'none', INK, 2.5), 'preserveAspectRatio="none"'),
+  // pointing straight at you: the top, and the cut end facing you
+  'road-down': svg(40, 180, path('M5 160L5 170Q6 178 14 178H27Q34 178 35 170V160Z', V.d) + path('M12 3H28Q36 4 36 14L37 158Q36 167 28 167H12Q4 167 3 158L4 14Q5 4 12 3Z', V.c) + path('M12 16L11 74M28 20L29 88M12 100L11 150M28 108L28 152', 'none', V.l, 2.8) + path('M4 48H36M4 92H36M4 134H36', 'none', INK, 2.6) + path('M14 173h12', 'none', V.c, 2), 'preserveAspectRatio="none"'),
   robber: svg(90, 130, `<ellipse cx="46" cy="120" rx="36" ry="9" fill="${INK}" opacity=".45"/>` + path('M12 118Q14 70 28 48Q46 34 62 48Q78 70 80 118Q46 130 12 118Z', '#3a3330', INK, 4) + path('M46 44Q60 70 58 122Q80 122 80 116Q78 70 62 48Z', '#241e1c', 'none', 0) + path('M22 48Q20 10 46 6Q72 10 70 48Q46 66 22 48Z', '#4b413c', INK, 4) + path('M31 44Q30 24 46 22Q62 24 61 44Q46 56 31 44Z', '#15100e', INK, 2.5) + '<circle cx="40" cy="38" r="3.6" fill="#e3b54e"/><circle cx="53" cy="38" r="3.6" fill="#e3b54e"/>' + path('M58 78Q86 74 86 96Q84 114 66 112Q52 108 58 78Z', '#c9a867', INK, 4) + path('M60 80q10 4 18-3', 'none', INK, 3.5) + path('M20 84Q8 78 6 92', 'none', INK, 5), 'overflow="visible"'),
 };
-const boat = svg(150, 150, `<ellipse cx="78" cy="128" rx="66" ry="13" fill="#0c2428" opacity=".5"/>`
-  + path('M16 126q12-6 22 0M112 132q12-6 24 0', 'none', '#a9cabb', 3)
+// shadow and ripples lie on the water, under the piers
+const wake = svg(150, 150, `<ellipse cx="78" cy="128" rx="66" ry="13" fill="#0c2428" opacity=".5"/>` + path('M16 126q12-6 22 0M112 132q12-6 24 0', 'none', '#a9cabb', 3), 'overflow="visible"');
+const boat = svg(150, 150, ''
   // hull: far rim, inside, near side in two planes, keel shadow
   + path('M10 88Q40 76 84 78Q124 78 142 72Q132 88 92 96Q44 102 10 88Z', '#4a3018', INK, 4)
   + path('M28 89Q60 82 118 80Q104 90 82 93Q48 96 28 89Z', '#2a1a0d', 'none', 0)
@@ -166,7 +167,7 @@ const hats = [
   c => path('M30 46L34 14L88 14L92 46Q60 36 30 46Z', c, INK, 4) + path('M32 34q28-8 58 0', 'none', INK, 3),
   c => path('M22 50Q14 16 44 20Q58 2 76 18Q106 14 98 50Q60 32 22 50Z', c, INK, 4),
 ];
-const hexes = { red: '#a32a22', blue: '#2f5b86', ochre: '#d1912a', green: '#4d7a3a', white: '#d8d0bd', purple: '#6d4580' };
+const hexes = { red: '#a32a22', blue: '#2f5b86', orange: '#d56a1e', green: '#4d7a3a' };
 const peasant = (c, i) => svg(120, 120, `<path d="M16 120Q20 92 60 92T104 120Z" fill="${c}" stroke="${INK}" stroke-width="4"/>` + path(blob(60, 66, 34, 36, 12, 0.03), P(['#e0ac84', '#c98d64', '#b0754c', '#8a5a3a']), INK, 4) + eye(47, 62, [8, 6, 9, 6, 7, 5][i]) + eye(74, 64, [6, 9, 5, 7, 5, 9][i]) + path('M60 64q14 12-2 15', 'none', INK, 3.5) + path(['M44 88q16 8 30-2', 'M46 90q14-8 28 0', 'M46 86h28', 'M44 86q16 14 32 0z', 'M48 90q8-6 24-4', 'M46 86q14 10 28 0'][i], i === 3 ? '#4a1512' : 'none', INK, 3.5) + (i === 1 || i === 4 ? path('M36 76q24 6 48 0q2 28-24 30q-26-2-24-30M46 88q14 6 28 0', '#6b4524', INK, 3, 'fill-rule="evenodd"') : '') + (i === 5 ? `<circle cx="42" cy="82" r="3.5" fill="#6b2d1d"/>` : '') + hats[i](c));
 
 /* ---------- dice, tokens, surfaces ---------- */
@@ -193,7 +194,7 @@ raster['ui/raft'] = svg(600, 400, planks(600, 400, 6, ['#8a6840', '#7d5d38', '#9
 raster['ui/paper'] = paper;
 raster['ui/tray'] = svg(400, 300, planks(400, 300, 5, ['#54251f', '#5d2a22', '#4b211b'], 3, true));
 Object.entries(pieces).forEach(([k, v]) => { vector[`pieces/${k}`] = v; });
-vector['ports/boat'] = boat; vector['board/token'] = token;
+vector['ports/boat'] = boat; vector['ports/wake'] = wake; vector['board/token'] = token;
 Object.entries(hexes).forEach(([k, c], i) => { vector[`players/${k}`] = peasant(c, i); });
 for (let n = 1; n <= 6; n++) vector[`dice/${n}`] = die(n);
 

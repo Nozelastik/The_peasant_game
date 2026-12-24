@@ -4,7 +4,7 @@ import { mustAct } from '../engine/auto.js';
 import { store } from '../ui/dom.js';
 const KEY = 'tpg.local';
 
-export const savedLocal = () => { const s = store.get(KEY); return s?.state?.v === 3 && s.state.phase !== 'over' ? s : null; };
+export const savedLocal = () => { const s = store.get(KEY); return s?.state?.v === 4 && s.state.phase !== 'over' ? s : null; };
 
 // Sheep named by winners on this device.
 export const localFlock = () => store.get('tpg.flock') || [];

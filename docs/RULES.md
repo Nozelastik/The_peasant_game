@@ -1,6 +1,6 @@
 # Modes and rules
 
-**Peasant** is the beginner game: the first-game setup of the 2025 French rulebook. Land, numbers, harbours, two settlements and two roads per colour are fixed, and the starred settlement pays the starting resources. Colours are drawn at random every game, and so is who begins. With three players white sits out; with two, two of the other three colours are drawn. There is no placement phase and no road amendment.
+**Peasant** is the beginner game: the first-game setup of the 2025 French rulebook. Land, numbers, harbours, two settlements and two roads per colour are fixed, and the starred settlement pays the starting resources. Colours are drawn at random every game, and so is who begins. Green takes the rulebook's white positions, so with three players green sits out; with two, two of the other three colours are drawn. There is no placement phase and no road amendment.
 
 **Knight** is the expert game: land, numbers and harbours are shuffled (a 6 and an 8 are never neighbours) and players place their own pieces.
 
@@ -25,7 +25,7 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 
 ## Fortune cards
 
-44 cards in `public/js/engine/fortune.js`. Used cards are shuffled back in when the pile runs out.
+47 cards in `public/js/engine/fortune.js`. Used cards are shuffled back in when the pile runs out.
 
 | Key | Copies | Effect |
 |---|---|---|
@@ -37,11 +37,12 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 | `king` | 5 | Take any 3 |
 | `riot` | 2 | Discard 3 (or all you have), take 1 brick |
 | `daughter` | 3 | Take any 3 |
+| `panhandler` | 3 | Take 2 random |
 | `rocks` | 2 | Take 2 ore |
 | `rinderpest` | 1 | No sheep for anyone for the next 4 rolls |
 | `plague` | 1 | Lose a settlement, or downgrade a city if you only have cities. Your very last settlement is spared |
 | `elNino` | 1 | Everyone takes 1 wheat and 1 sheep |
 | `sorcerer` | 5 | No: nothing. Yes: 2 in 3 discard 1; 1 in 3 discard 1, then take any 3 |
-| `tipoff` | 3 | Move the robber (extortion, desert and stealing as usual). **Number of copies still to be decided** |
+| `tipoff` | 3 | Move the robber (extortion, desert and stealing as usual).|
 | `workers` | 3 | Build 1 road for free |
 | `rats` | 3 | Lose 1 random card |

@@ -7,7 +7,7 @@ export function seeded(seed) {           // mulberry32: repeatable dice for test
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-export const names = n => Array.from({ length: n }, (_, i) => ({ name: `P${i}`, colour: ['red', 'blue', 'ochre', 'green', 'white', 'purple'][i] }));
+export const names = n => Array.from({ length: n }, (_, i) => ({ name: `P${i}`, colour: ['red', 'blue', 'orange', 'green'][i] }));
 // Rule tests run on one known island, with players placing their own pieces. Pass a mode for the real thing.
 const LAND = ['wood5', 'sheep2', 'wheat6', 'brick3', 'wood8', 'ore10', 'sheep9', 'wood12', 'wheat11', 'brick4', 'desert', 'ore8', 'sheep10', 'wheat9', 'wood4', 'ore5', 'sheep6', 'wheat3', 'brick11'];
 export function newGame(n = 3, seed = 1, mode) {

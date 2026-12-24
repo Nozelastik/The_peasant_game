@@ -18,7 +18,7 @@ export function setSound(v) {
   for (const k of wanted) v ? start(k) : tracks[k]?.pause();
   document.dispatchEvent(new Event('soundchange'));
 }
-const level = k => MUSIC[k].volume * (ducked ? 0.35 : 1);
+const level = k => MUSIC[k].volume * (ducked ? 0.16 : 1);
 function start(k) {
   const a = (tracks[k] ??= Object.assign(new Audio(), { src: MUSIC[k].src, loop: true, preload: 'none' }));
   fade(a, level(k));
@@ -28,7 +28,7 @@ function start(k) {
 }
 function fade(a, to, then) {
   clearInterval(a.fader);
-  a.fader = setInterval(() => { const d = to - a.volume; if (Math.abs(d) < 0.03) { a.volume = to; clearInterval(a.fader); then?.(); } else a.volume = Math.max(0, Math.min(1, a.volume + Math.sign(d) * 0.03)); }, 40);
+  a.fader = setInterval(() => { const d = to - a.volume; if (Math.abs(d) <= 0.03) { a.volume = to; clearInterval(a.fader); then?.(); } else a.volume = Math.max(0, Math.min(1, a.volume + Math.sign(d) * 0.03)); }, 40);
 }
 // music('intro', 'mob') plays exactly those tracks and fades out any other.
 export function music(...names) {

@@ -53,7 +53,7 @@ export function createGame({ mode = 'peasant', players, flock = [] }, rng = secu
   const { hexes, ports } = makeBoard(mode, rng);
   const deck = shuffle(Object.entries(m.deck[big]).flatMap(([t, n]) => Array(n).fill(t)), rng);
   const s = {
-    v: 3, mode, seq: 0, hexes, ports, deck, fortune: fortuneDeck(rng), fortuneUsed: [], fortunesDrawn: 0,
+    v: 4, mode, seq: 0, hexes, ports, deck, fortune: fortuneDeck(rng), fortuneUsed: [], fortunesDrawn: 0,
     robber: hexes.findIndex(h => h.terrain === 'desert'),
     bank: Object.fromEntries(RESOURCES.map(r => [r, m.bankPerResource[big]])),
     players: players.map(p => ({ name: p.name, colour: p.colour, res: zero(), dev: [], played: [], kept: [], left: { ...m.limits } })),
@@ -359,6 +359,7 @@ function proceed(ctx) {
   while (s.todo.length) {
     const [what, x, n] = s.todo.shift();
     if (what === 'gain') take(p, { [x]: n });
+    if (what === 'gainRandom') { const res = zero(); shuffle(RESOURCES.flatMap(r => Array(s.bank[r] ? x : 0).fill(r)), rng).slice(0, x).forEach(r => res[r]++); take(p, res); }
     if (what === 'everyone') s.players.forEach((_, i) => take(i, { [x]: n }));
     if (what === 'loseAll') lose(x ? { ...zero(), [x]: me.res[x] } : { ...me.res });
     if (what === 'loseRandom') { const res = zero(); shuffle(RESOURCES.flatMap(r => Array(me.res[r]).fill(r)), rng).slice(0, x).forEach(r => res[r]++); lose(res); }

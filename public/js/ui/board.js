@@ -6,7 +6,7 @@ import { twoIsTwelve } from '../engine/rules.js';
 import { url, has, pieceSVG, paint } from './assets.js';
 import { reduced } from './dom.js';
 
-const U = 100, TILT = 0.8, RAISE = 11, BASE = 20;          // hex radius, tilt, tile height, island height
+const U = 100, TILT = 0.8, RAISE = 5, BASE = 20;          // hex radius, tilt, tile height, island height
 const X = x => x * U, Y = y => y * U * TILT, top = y => Y(y) - RAISE;      // top: standing on the land tiles
 const NS = 'http://www.w3.org/2000/svg';
 const pts = l => l.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
@@ -32,8 +32,8 @@ export function createBoard(host, view) {
   const g = (html, attrs = {}) => { const e = document.createElementNS(NS, 'g'); e.innerHTML = html; for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 
   /* ----- things that never move ----- */
-  // A wooden tray with thick walls, the sea lying deeper inside it.
-  const R6 = 6.16, DEEP = 15, WALL = 44, frame = (r, d = 0) => Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i; return [Math.cos(a) * r * U, Math.sin(a) * r * U * TILT + d]; });
+  // A thick wooden tray, filled with sea right up to the edge.
+  const R6 = 6.16, WALL = 44, frame = r => Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i; return [Math.cos(a) * r * U, Math.sin(a) * r * U * TILT]; });
   const fo = frame(R6 + 0.27), low = [fo[0], fo[1], fo[2], fo[3]].map(([x, y]) => [x, y + WALL]), P = l => `points="${pts(l)}"`;
   let s = `<clipPath id="tray"><polygon ${P(frame(R6))}/></clipPath>
     <polygon ${P(fo.map(([x, y]) => [x + 8, y + WALL + 18]))} fill="#000" opacity=".55" filter="url(#soft)"/>
@@ -45,7 +45,7 @@ export function createBoard(host, view) {
     <polyline ${P([fo[3], fo[4], fo[5], fo[0]])} fill="none" stroke="#e0b27a" stroke-width="3.5" opacity=".55" stroke-linejoin="round" transform="translate(0 4)"/>
     <polyline ${P([fo[0], fo[1], fo[2], fo[3]])} fill="none" stroke="#e0b27a" stroke-width="3" opacity=".4" stroke-linejoin="round" transform="translate(0 -4)"/>
     ${fo.map((q, i) => { const n = fo[(i + 1) % 6], k = frame(R6)[i]; return `<path d="M${q[0]} ${q[1]}L${k[0]} ${k[1]}" stroke="#1d1712" stroke-width="2.5" opacity=".75"/>` + [0.33, 0.67].map(m => { const x = q[0] + (n[0] - q[0]) * m, y = q[1] + (n[1] - q[1]) * m; return `<circle cx="${x * 0.979}" cy="${y * 0.979}" r="5" fill="#4c5254" stroke="#1d1712" stroke-width="2"/><circle cx="${x * 0.979 - 1.5}" cy="${y * 0.979 - 1.5}" r="1.5" fill="#c3c8c4"/>`; }).join(''); }).join('')}
-    <g clip-path="url(#tray)"><polygon ${P(frame(R6))} fill="#2a190c"/><polygon ${P(frame(R6))} fill="url(#framepat)" opacity=".35"/><polygon ${P(frame(R6, DEEP))} fill="url(#seapat)" stroke="#0d2529" stroke-width="4"/><polygon ${P(frame(R6 - 0.07, DEEP))} fill="none" stroke="#a9cabb" stroke-width="4" opacity=".28"/></g>
+    <g clip-path="url(#tray)"><polygon ${P(frame(R6))} fill="url(#seapat)"/><polygon ${P(frame(R6))} fill="none" stroke="#0a2226" stroke-width="26" opacity=".38" filter="url(#soft2)"/></g>
     <polygon ${P(frame(R6))} fill="none" stroke="#1d1712" stroke-width="5" stroke-linejoin="round"/>`;
   const at = (i, inner, dy = 0) => `<g transform="translate(${X(GEO.hexes[i].x)} ${Y(GEO.hexes[i].y) + dy})">${inner}</g>`;
   const each = (inner, dy) => GEO.hexes.map((_, i) => at(i, inner, dy)).join('');
@@ -61,22 +61,24 @@ export function createBoard(host, view) {
     return [c, b, at(near[0], near[1], 0.55)].map(post).join('') + side(near) + (uy > -0.2 ? side(end) : '') + `<polygon points="${pts([a, b, c, e])}" fill="#b08a58" stroke="#1d1712" stroke-width="2.5" stroke-linejoin="round"/>`
       + Array.from({ length: Math.floor(d / 9) }, (_, k) => { const m = ((k + 0.7) * 9) / d, p = at(a, b, m), q = at(e, c, m); return `<path d="M${p[0]} ${p[1]}L${q[0]} ${q[1]}" stroke="#1d1712" stroke-width="1.8" opacity=".8"/>`; }).join('');
   };
-  view.ports.map(({ edge, type }) => {
+  const harbours = view.ports.map(({ edge, type }) => {
     const e = GEO.edges[edge], h = GEO.hexes[e.hexes[0]], nx = (e.x - h.x) / 0.866, ny = (e.y - h.y) / 0.866, out = Math.sign(nx);
     const bx = X(e.x + nx * 0.72), by = Y(e.y + ny * 0.72) + 10, any = type === 'any', art = `ports/${type}`;
     let m = [e.a, e.b].map(v => { const q = GEO.vertices[v], x1 = X(q.x), y1 = Y(q.y) + 2; return pier(x1, y1, bx + (x1 - bx) * 0.36, by + (y1 - by) * 0.36); }).join('');
+    const wake = `<g transform="translate(${bx} ${by}) scale(${out} 1)"><image href="${url('ports/wake')}" x="-42" y="-58" width="84" height="84"/></g>`;
     // the sign stands in open water, on the far side of the boat
     const lx = bx + out * 66, ly = by + ny * 24 - 4, w = any ? 40 : 50, hh = any ? 24 : 38;
     m += `<g class="port"><title>${any ? 'Harbour: trade any 3 alike for 1' : `Harbour: trade 2 ${RES_NAME[type]} for 1`}</title>
       <g transform="translate(${bx} ${by}) scale(${out} 1)"><image href="${url(has(art) ? art : 'ports/boat')}" x="-42" y="-58" width="84" height="84"/></g>
       <g transform="translate(${lx} ${ly})"><rect x="${-w / 2 + 2}" y="${-hh / 2 + 5}" width="${w}" height="${hh}" rx="3" fill="#0c2428" opacity=".55"/><rect x="${-w / 2}" y="${-hh / 2}" width="${w}" height="${hh}" rx="3" fill="#e6d5a4" stroke="#1d1712" stroke-width="2.5"/><text y="${any ? 6 : -1}" text-anchor="middle" class="port-label">${any ? '3:1' : '2:1'}</text>${any ? '' : `<text y="13" text-anchor="middle" class="port-res">${RES_NAME[type]}</text>`}</g></g>`;
-    return [by, m];
-  }).sort((a, b) => a[0] - b[0]).forEach(([, m]) => { s += m; });
+    return { by, m, wake };
+  }).sort((a, b) => a.by - b.by);
+  s += harbours.map(x => x.wake).join('') + harbours.map(x => x.m).join('');        // all water first, then wood and sails
   view.hexes.forEach((hx, i) => {
     const t = hx.terrain, art = i % 2 && has(`tiles/${t}-2`) ? `tiles/${t}-2` : `tiles/${t}`, w = 173.2, hgt = 200 * TILT;
     const img = k => `<image href="${url(k)}" x="${-w / 2}" y="${-hgt / 2}" width="${w}" height="${hgt}" preserveAspectRatio="none"/>`;
     const p = hexPts(1);
-    s += at(i, `<g class="tile" data-hex="${i}" data-land="${t}"><polygon points="${pts(slab(1, RAISE + 3))}" fill="${SIDE[t]}" stroke="#1d1712" stroke-width="2.5" stroke-linejoin="round"/>
+    s += at(i, `<g class="tile" data-hex="${i}" data-land="${t}"><polygon points="${pts(slab(1, RAISE + 2))}" fill="${SIDE[t]}" stroke="#1d1712" stroke-width="2.5" stroke-linejoin="round"/>
       <g clip-path="url(#tileclip)">${img(art)}<polygon points="${pts(p)}" fill="url(#bevel)"/></g>
       <polyline points="${pts([p[4], p[5], p[0], p[1]])}" fill="none" stroke="#fff1c8" stroke-width="2.5" opacity=".3" stroke-linejoin="round"/>
       <polygon points="${pts(p)}" fill="none" stroke="#1d1712" stroke-width="2.2" stroke-linejoin="round"/>
@@ -99,8 +101,8 @@ export function createBoard(host, view) {
     const a = GEO.vertices[GEO.edges[e].a], b = GEO.vertices[GEO.edges[e].b];
     let [x1, y1, x2, y2] = [X(a.x), top(a.y), X(b.x), top(b.y)]; if (x1 > x2) [x1, y1, x2, y2] = [x2, y2, x1, y1];
     const len = Math.hypot(x2 - x1, y2 - y1) * 0.72, ang = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-    // straight up and down the screen: it points at you, so you only see its top
-    if (Math.abs(x2 - x1) < 1) return `<g transform="translate(${x1} ${(y1 + y2) / 2}) rotate(90)"><rect x="${-len / 2 - 1}" y="-8.5" width="${len + 4}" height="17" rx="6" fill="#1d1712" opacity=".35"/><g transform="translate(${-len / 2} -8)">${pieceSVG('road-top', colour, len, 16, true)}</g></g>`;
+    // straight up and down the screen: it points at you, so you see its top and the cut end nearest you
+    if (Math.abs(x2 - x1) < 1) { const y0 = Math.min(y1, y2) + 5, l = Math.abs(y2 - y1) - 6; return `<g transform="translate(${x1} ${y0})"><rect x="-9" y="6" width="22" height="${l}" rx="5" fill="#1d1712" opacity=".35"/><g transform="translate(-9 0)">${pieceSVG('road-down', colour, 18, l, true)}</g></g>`; }
     return `<g transform="translate(${(x1 + x2) / 2} ${(y1 + y2) / 2 - 3}) rotate(${ang})"><rect x="${-len / 2}" y="-3" width="${len}" height="15" rx="6" fill="#1d1712" opacity=".4"/><g transform="translate(${-len / 2} -10)">${pieceSVG('road', colour, len, 19, true)}</g></g>`;
   }
   function buildMarkup(v, type, colour) {
