@@ -400,3 +400,14 @@ test('named sheep are single cards that travel, and only their holder sees them'
   s = act(s, 0, { type: 'offer', give: { sheep: 1 }, want: { ore: 1 }, to: 1 }); const mine = R.viewFor(s, 0).mySheep; assert.equal(mine.length, 3); assert.equal(R.viewFor(s, 1).mySheep.length, 0); assert.equal(R.viewFor(s, 1).sheepAt, undefined);
   s = act(s, 1, { type: 'accept', id: s.offers[0].id }); const [gone] = R.viewFor(s, 1).mySheep; assert.ok(mine.includes(gone)); assert.equal(R.viewFor(s, 0).mySheep.length, 2);
 });
+
+test('the dice are fair: real generator, every total at its expected rate, and no memory of the last roll', () => {
+  const s = skipSetup(newGame(2, 3)); s.phase = 'roll'; s.friendlyUsed = true;
+  const N = 60000, seen = Array(13).fill(0); let sevens = 0, again = 0, last = 0;
+  for (let i = 0; i < N; i++) {
+    const [a, b] = R.apply(s, s.turn, { type: 'roll' }).state.dice, t = a + b;       // no seed: what players get
+    seen[t]++; if (last === 7) { sevens++; if (t === 7) again++; } last = t;
+  }
+  for (let t = 2; t <= 12; t++) { const p = (6 - Math.abs(7 - t)) / 36; assert.ok(Math.abs(seen[t] / N - p) < 5 * Math.sqrt(p * (1 - p) / N), `total ${t}: ${seen[t]}`); }
+  assert.ok(Math.abs(again / sevens - 1 / 6) < 5 * Math.sqrt(5 / 36 / sevens), `a 7 after a 7: ${again} of ${sevens}`);
+});

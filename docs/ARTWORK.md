@@ -21,14 +21,14 @@ The number sits in the middle, so keep the centre calm. The board is tilted, so 
 
 | File | |
 |---|---|
-| `wood` `brick` `sheep` `wheat` `ore` | Resource fronts |
-| `dev-knight` `dev-roadBuilding` `dev-yearOfPlenty` `dev-monopoly` `dev-victoryPoint` | Development fronts |
-| `fortune-ugly` `fortune-sewers` `fortune-affair` `fortune-earthquake` `fortune-silos` `fortune-king` `fortune-riot` `fortune-daughter` `fortune-panhandler` `fortune-rocks` `fortune-rinderpest` `fortune-plague` `fortune-elNino` `fortune-sorcerer` `fortune-tipoff` `fortune-workers` `fortune-rats` | **Only the picture for the window at the top**, 500 × 360 px. The game prints the text underneath |
-| `fortune` | The blank fortune card itself, if you want another frame |
+| `wood` `brick` `sheep` `wheat` `ore` | **Only the resource**, a `.png` with a transparent background, about 800 px on its longest side. The game centres it above the name. Crop it tight: empty margins make it look smaller |
+| `dev-knight` `dev-roadBuilding` `dev-yearOfPlenty` `dev-monopoly` `dev-victoryPoint` | **Only the picture for the window at the top**, 1000 × 724 px. The game prints the title and the joke underneath |
+| `fortune-ugly` `fortune-sewers` `fortune-affair` `fortune-earthquake` `fortune-silos` `fortune-king` `fortune-riot` `fortune-daughter` `fortune-panhandler` `fortune-rocks` `fortune-rinderpest` `fortune-plague` `fortune-elNino` `fortune-sorcerer` `fortune-tipoff` `fortune-workers` `fortune-rats` | The same kind of window, 1000 × 724 px. The game prints the text underneath |
+| `frame-wood` … `frame-ore`, `dev`, `fortune` | The blank cards themselves, 300 × 420, if you want another frame. A resource frame includes its name |
 | `back-resource` `back-dev` `back-fortune` | The backs |
 | `shine` | Optional transparent layer over every front: foil, dirt, stains |
 
-On resource and development cards, draw the title into the picture: the game does not print one there. To style one card, use its CSS class, for example `.card.dev-knight { box-shadow: 0 0 12px gold; }`.
+The words on development cards are in `public/js/flavour.js`. To style one card, use its CSS class, for example `.card.dev-knight { box-shadow: 0 0 12px gold; }`.
 
 ## Pieces: `public/assets/pieces/`
 
@@ -44,7 +44,7 @@ An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted 
 
 | File | |
 |---|---|
-| `players/red` `blue` `green` `orange` | Portraits, square |
+| `players/red` `blue` `green` `orange` | One character per player colour, square, 512 × 512. **Shown 32 to 50 px wide during play** and 124 px for the winner, so draw head and shoulders and let the clothes carry the colour |
 | `board/sea` `board/frame` `board/table` | Water, wooden border, tabletop |
 | `board/token` | The disc under each number |
 | `board/tile-border` | Optional transparent frame drawn over every hex, 600 × 693 |

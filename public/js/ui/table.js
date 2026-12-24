@@ -114,7 +114,7 @@ export function mountTable(app, game, { exit }) {
     const stack = (box, back, count, label) => { box.replaceChildren(...Array.from({ length: Math.min(4, count) }, (_, i) => { const c = card(null, back); c.style.setProperty('--i', i); return c; }), h('span', label)); box.setAttribute('aria-label', label); };
     stack(el.pile, 'dev', view.deckCount, `${view.deckCount} cards`);
     stack(el.fortune, 'fortune', view.fortuneCount || 1, 'Fortune');
-    stack(el.bank, 'resource', 4, 'The bank'); el.bank.title = 'Left in the bank: ' + RESOURCES.map(r => `${view.bank[r]} ${RES_NAME[r]}`).join(', ');
+    stack(el.bank, 'resource', 4, 'Resources'); el.bank.title = 'Left in the pile: ' + RESOURCES.map(r => `${view.bank[r]} ${RES_NAME[r]}`).join(', ');
   }
   function raft(i) {
     const p = view.players[i], seat = game.room?.players[i], away = seat && (!seat.online || seat.left);

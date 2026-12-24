@@ -7,17 +7,21 @@ import { FORTUNE } from '../engine/fortune.js';
 export const backOf = key => (key.startsWith('dev') || key === 'back-dev' ? 'cards/back-dev' : 'cards/back-resource');
 const img = key => h('img', { src: url(key), alt: '', draggable: false });
 export const isDev = k => k in DEV;
-export const artOf = k => (isDev(k) ? `dev-${k}` : k);
 
 // card('wood') | card('knight') | card(null, 'dev') for a face-down one
 export function card(face, back = 'resource') {
   if (!face) return h(`div.card.down.${back}`, img(`cards/back-${back}`));
+  const pic = (key, cls) => has(key) && h('img.' + cls, { src: url(key), alt: '', draggable: false }), shine = has('cards/shine') && img('cards/shine');
   if (face.startsWith('fortune-')) {        // a blank card with your picture in the window and the words below it
     const { text } = FORTUNE[face.slice(8)], size = text.length > 175 ? 6.3 : text.length > 130 ? 7.2 : text.length > 90 ? 8.2 : 9.4;
-    return h('div.card.fortune', { role: 'img', 'aria-label': text }, img('cards/fortune'), has(`cards/${face}`) && h('img.window', { src: url(`cards/${face}`), alt: '', draggable: false }), h('div.words', h('span', { style: { fontSize: size + 'cqw' } }, text)));
+    return h('div.card.fortune', { role: 'img', 'aria-label': text }, img('cards/fortune'), pic(`cards/${face}`, 'window'), h('div.words', h('span', { style: { fontSize: size + 'cqw' } }, text)), shine);
   }
-  const k = artOf(face);
-  return h(`div.card.${k}`, { role: 'img', 'aria-label': isDev(face) ? DEV[face].name : face }, img(`cards/${k}`), has('cards/shine') && img('cards/shine'));
+  if (isDev(face)) {                        // the same idea in red, with a title
+    const { name, note } = DEV[face];
+    return h(`div.card.dev-${face}`, { role: 'img', 'aria-label': name }, img('cards/dev'), pic(`cards/dev-${face}`, 'window'), h('div.words', h('div', h(name.length > 12 ? 'strong.long' : 'strong', name), h('span', note))), shine);
+  }
+  // a resource: the frame carries the name, your picture goes in the middle
+  return h(`div.card.${face}`, { role: 'img', 'aria-label': face }, img(`cards/frame-${face}`), pic(`cards/${face}`, 'art'), shine);
 }
 // A sheep somebody named after winning.
 export const namedSheep = name => { const c = card('sheep'); c.append(h('span.sheepname', name)); c.setAttribute('aria-label', `Sheep named ${name}`); return c; };

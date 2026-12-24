@@ -18,11 +18,11 @@ export const DEFAULT_ROOM = 'The Damp Assembly';
 import { FORTUNE } from './engine/fortune.js';
 export const RES_NAME = { wood: 'wood', brick: 'brick', sheep: 'sheep', wheat: 'wheat', ore: 'ore' };
 export const DEV = {
-  knight: { name: 'Knight', text: 'Move the robber and steal a card from someone next to him. Counts toward the Largest Army.' },
-  roadBuilding: { name: 'Road Building', text: 'Build up to two roads for free.' },
-  yearOfPlenty: { name: 'Year of Plenty', text: 'Take any two resources from the bank.' },
-  monopoly: { name: 'Monopoly', text: 'Name a resource. Everyone else hands over all of theirs.' },
-  victoryPoint: { name: 'Victory Point', text: 'Worth one point. Nobody sees it, and your VP count does not show it, until the game ends. It counts by itself.' },
+  knight: { name: 'Knight', note: 'He owns the bucket. The pig is on loan.', text: 'Move the robber and steal a card from someone next to him. Counts toward the Largest Army.' },
+  roadBuilding: { name: 'Road Building', note: 'Two roads, no wages, one flattened toe.', text: 'Build up to two roads for free.' },
+  yearOfPlenty: { name: 'Year of Plenty', note: 'Take two resources before anyone counts.', text: 'Take any two resources from the bank.' },
+  monopoly: { name: 'Monopoly', note: 'Mine. Also yours. Especially yours.', text: 'Name a resource. Everyone else hands over all of theirs.' },
+  victoryPoint: { name: 'Victory Point', note: 'The people have spoken. They chose a turnip.', text: 'Worth one point. Nobody sees it, and your VP count does not show it, until the game ends. It counts by itself.' },
 };
 export const AWARD = { longestRoad: 'Longest Road', largestArmy: 'Largest Army' };
 

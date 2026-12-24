@@ -88,13 +88,15 @@ const terrain = {
 
 /* ---------- cards, 300 x 420 ---------- */
 const FACE = 'Grenze Gotisch Variable';
-const card = (paper, edge, title, art, note = '') => svg(300, 420, `
+const card = (paper, edge, title, art) => ({ paper, edge, title, art });
+const paperCard = (paper, edge, body, y0 = 18) => svg(300, 420, `
   <rect width="300" height="420" rx="16" fill="${edge}"/>
   <path d="${poly([[13, 13], [287, 13], [287, 407], [13, 407]], 2.5)}" fill="${paper}" stroke="${INK}" stroke-width="3"/>
-  ${Array.from({ length: 60 }, () => `<circle cx="${f(R(18, 282))}" cy="${f(R(18, 402))}" r="${f(R(0.6, 1.8))}" fill="${edge}" opacity=".35"/>`).join('')}
-  ${art}
-  <text x="150" y="${note ? 350 : 376}" text-anchor="middle" font-family="${FACE}" font-weight="700" font-size="${title.length > 12 ? 36 : note ? 42 : 54}" fill="${INK}">${title}</text>
-  ${note.split('|').map((t, i) => `<text x="150" y="${372 + i * 18}" text-anchor="middle" font-family="IM Fell English" font-size="17" fill="${INK}">${t}</text>`).join('')}`);
+  ${Array.from({ length: 60 }, () => `<circle cx="${f(R(18, 282))}" cy="${f(R(y0, 402))}" r="${f(R(0.6, 1.8))}" fill="${edge}" opacity=".35"/>`).join('')}${body}`);
+// The frame of a resource card: border, paper and name. The picture is a separate file, laid on top.
+const frame = c => paperCard(c.paper, c.edge, `<text x="150" y="376" text-anchor="middle" font-family="${FACE}" font-weight="700" font-size="54" fill="${INK}">${c.title}</text>`);
+const cut = (w, h, box, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" width="${w}" height="${h}">${body}</svg>`;
+const windowed = fill => path(poly([[25, 25], [275, 25], [275, 207], [25, 207]], 1.2), fill, INK, 4) + path('M25 25L45 45M275 25L255 45M25 207L45 187M275 207L255 187', 'none', INK, 2, 'opacity=".45"');
 const ground = (y, c) => path(blob(150, y, 116, 20), c, 'none', 0);
 const eye = (x, y, r = 5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="${INK}" stroke-width="2.5"/><circle cx="${x + 1}" cy="${y + 1}" r="${r * 0.4}" fill="${INK}"/>`;
 const resources = {
@@ -104,7 +106,7 @@ const resources = {
   wheat: () => card('#e2cf98', '#b9852a', 'Wheat', ground(296, '#b9964c') + Array.from({ length: 13 }, (_, i) => { const a = (i - 6) * 0.13, bx = 150 + (i - 6) * 3.5, tx = 150 + Math.sin(a) * 190, ty = 226 - Math.cos(a) * 160; return line(bx, 232, tx, ty, 5, '#9c6c1d') + Array.from({ length: 5 }, (_, k) => { const x = tx - Math.sin(a) * k * 13, y = ty + Math.cos(a) * k * 13; return `<ellipse cx="${f(x - 5)}" cy="${f(y)}" rx="5" ry="9" transform="rotate(${f(a * 57 - 24)} ${f(x - 5)} ${f(y)})" fill="#e0ab3b" stroke="${INK}" stroke-width="2"/><ellipse cx="${f(x + 5)}" cy="${f(y)}" rx="5" ry="9" transform="rotate(${f(a * 57 + 24)} ${f(x + 5)} ${f(y)})" fill="#d1962c" stroke="${INK}" stroke-width="2"/>`; }).join(''); }).join('') + path(poly([[126, 218], [174, 218], [208, 296], [92, 296]], 3), '#d1962c', INK, 4) + hatch(120, 236, 70, 54, 12, '#7a5417', 3.4, 0.9, 0.1) + path('M118 226q32 15 64 0l2 15q-34 14-68 0z', '#a32a22', INK, 3.5)),
   ore: () => card('#c6c0ac', '#5b6264', 'Ore', ground(294, '#8b8a78') + path(poly([[58, 282], [80, 196], [126, 150], [186, 142], [232, 200], [246, 284]], 5), '#7d8482', INK, 5) + path(poly([[186, 142], [232, 200], [246, 284], [176, 284], [160, 210]], 4), '#4c5254', INK, 3.5) + path(poly([[126, 150], [160, 210], [110, 230], [80, 196]], 3), '#a4aaa4', INK, 3) + hatch(186, 200, 50, 76, 8, INK, 3, 0.7, -0.2) + [[118, 252], [200, 232], [142, 186], [96, 216], [168, 262]].map(([x, y]) => path(poly([[x - 11, y], [x, y - 13], [x + 12, y], [x + 1, y + 11]], 2), '#d9a441', INK, 3)).join('') + path('M58 92L142 168', 'none', '#6b4524', 11) + path('M34 118q14-46 62-52l5 15q-34 8-50 44z', '#a9adab', INK, 4)),
 };
-const dev = (title, note, art) => card('#d9c9a0', '#6d1f1b', title, art, note);
+const dev = (title, note, art) => cut(500, 362, '-42 32 384 278', `<rect x="-42" y="32" width="384" height="278" fill="#c9b98c"/><rect x="-42" y="252" width="384" height="60" fill="#b3a271"/>` + art);
 const face = (x, y, r, skin = '#d9a27a') => path(blob(x, y, r, r * 1.08, 11, 0.04), skin, INK, 4) + eye(x - r * 0.35, y - r * 0.08, r * 0.19) + eye(x + r * 0.35, y - r * 0.05, r * 0.15) + path(`M${x} ${y}q${r * 0.3} ${r * 0.35} -${r * 0.08} ${r * 0.36}`, 'none', INK, 3);
 const pig = (x, y, k, c = '#d99a86') => path(blob(x, y, 78 * k, 50 * k, 12, 0.05), c, INK, 5) + [-48, -20, 28, 52].map(d => path(poly([[x + d * k - 8, y + 34 * k], [x + d * k + 8, y + 34 * k], [x + d * k + 7, y + 74 * k], [x + d * k - 7, y + 74 * k]], 1.5), c, INK, 4)).join('') + path(blob(x - 78 * k, y - 14 * k, 34 * k, 32 * k), c, INK, 4.5) + path(blob(x - 106 * k, y - 8 * k, 13 * k, 15 * k), '#c47f6c', INK, 3.5) + eye(x - 82 * k, y - 24 * k, 6) + path(`M${x - 66 * k} ${y - 40 * k}l${20 * k} -${18 * k}l${2 * k} ${26 * k}z`, c, INK, 3.5) + path(`M${x + 78 * k} ${y - 10 * k}q22 -6 14 -20q-14 -4 -8 12`, 'none', INK, 4);
 const devs = {
@@ -181,11 +183,12 @@ const paper = svg(500, 500, `<rect width="500" height="500" fill="#dbc893"/>` + 
 /* ---------- write everything ---------- */
 const raster = {}, vector = {};
 for (const t in terrain) { seed = 11 + t.length * 97; raster[`tiles/${t}`] = svg(W, H, terrain[t]()); if (t !== 'desert') raster[`tiles/${t}-2`] = svg(W, H, terrain[t]()); }
-for (const r in resources) raster[`cards/${r}`] = resources[r]();
+for (const r in resources) { const c = resources[r](); raster[`cards/${r}`] = r === 'wheat' ? cut(528, 497, '-4 40 308 290', c.art) : cut(528, 620, '18 16 264 310', c.art); raster[`cards/frame-${r}`] = frame(c); }
 for (const d in devs) raster[`cards/dev-${d}`] = devs[d]();
 raster['cards/back-resource'] = back('#5b4327', '#8a6a3f', '#e0c88f', sack);
 raster['cards/back-fortune'] = back('#1f3a4a', '#35607a', '#ecd79a', wheel);
 raster['cards/fortune'] = svg(300, 420, `<rect width="300" height="420" rx="16" fill="#1f3a4a"/>` + path(poly([[13, 13], [287, 13], [287, 407], [13, 407]], 2), '#dfd9b4') + Array.from({ length: 60 }, () => `<circle cx="${f(R(18, 282))}" cy="${f(R(222, 402))}" r="${f(R(0.6, 1.8))}" fill="#1f3a4a" opacity=".25"/>`).join('') + path(poly([[25, 25], [275, 25], [275, 207], [25, 207]], 1.2), '#b9c2a6', INK, 4) + path('M25 25L45 45M275 25L255 45M25 207L45 187M275 207L255 187', 'none', INK, 2, 'opacity=".45"'));
+raster['cards/dev'] = paperCard('#d9c9a0', '#6d1f1b', windowed('#c9b98c'), 222);
 raster['cards/back-dev'] = back('#4d1512', '#8a2a22', '#e0b55a', fork);
 raster['board/table'] = svg(1600, 1000, planks(1600, 1000, 7, ['#3b2a1c', '#35261a', '#40301f', '#2f2117'], 7));
 raster['board/sea'] = sea;
