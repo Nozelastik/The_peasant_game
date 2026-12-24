@@ -339,10 +339,10 @@ test('extorting closes the desert for that robber move', () => {
   no(t, 0, { type: 'moveRobber', at: d }, /extortionists/);
 });
 /* ---------- fortune cards ---------- */
-const COPIES = { ugly: 5, sewers: 3, affair: 3, lord: 2, taxes: 3, earthquake: 2, silos: 2, king: 5, riot: 2, daughter: 3, panhandler: 3, rocks: 2, rinderpest: 1, fire: 1, plague: 1, elNino: 1, sorcerer: 5, beach: 5, tipoff: 3, workers: 3, rats: 3 };
+const COPIES = { ugly: 5, sewers: 3, affair: 3, lord: 2, taxes: 3, earthquake: 2, silos: 2, king: 5, riot: 2, daughter: 3, panhandler: 3, rocks: 2, rinderpest: 1, fire: 1, plague: 1, elNino: 1, sorcerer: 5, beach: 3, tipoff: 3, workers: 3, rats: 3 };
 const draw = (card, hand = {}, seed = 2) => { const s = blank(); s.buildings[20] = { p: 0, type: 'settlement' }; s.buildings[45] = { p: 0, type: 'settlement' }; give(s, 0, { wheat: 1, ...hand }); if (hand.wheat) give(s, 0, { wheat: 1 }); s.fortune = [card]; return act(s, 0, { type: 'fortune', pay: 'wheat' }, seeded(seed)); };
 test('fortune: copies, cost, two per turn, used cards come back', () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(FORTUNE).map(([k, c]) => [k, c.copies])), COPIES); assert.equal(newGame().fortune.length, 58);
+  assert.deepEqual(Object.fromEntries(Object.entries(FORTUNE).map(([k, c]) => [k, c.copies])), COPIES); assert.equal(newGame().fortune.length, 56);
   const s = blank(); give(s, 0, { wheat: 1, wood: 3 }); s.fortune = ['rocks', 'rocks']; s.fortuneUsed = ['king'];
   no(s, 0, { type: 'fortune', pay: 'ore' });
   let t = act(s, 0, { type: 'fortune', pay: 'wheat' }); no(t, 0, { type: 'fortune', pay: 'wheat' }, /no wheat/); t = act(t, 0, { type: 'fortune', pay: 'wood' });
@@ -385,11 +385,12 @@ test('fortune: the sorcerer is bad two times out of three, and free to refuse', 
   let good = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.1).state; good = act(good, 0, { type: 'discard', res: { ore: 1 } }); assert.equal(good.phase, 'pick'); assert.equal(good.picks, 3);
   const rng = seeded(77); let lucky = 0; for (let i = 0; i < 3000; i++) if (R.apply(s, 0, { type: 'choice', yes: true }, rng).events[0].answer === 'good') lucky++; assert.ok(Math.abs(lucky / 3000 - 1 / 3) < 0.03);
 });
-test('fortune: the beach gives a sheep two times out of three, otherwise takes a random card', () => {
+test('fortune: the beach gives a sheep two times out of three, otherwise takes two random cards', () => {
   const s = draw('beach', { ore: 2 }); assert.equal(s.phase, 'choice'); no(s, 0, { type: 'endTurn' }, /yes or no/);
   const stay = act(s, 0, { type: 'choice', yes: false }); assert.deepEqual(stay.players[0].res, s.players[0].res); assert.equal(stay.phase, 'main');
   const good = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.5).state; assert.deepEqual(good.players[0].res, res({ ore: 2, sheep: 1 })); assert.equal(good.phase, 'main');
-  const bad = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.9).state; assert.deepEqual(bad.players[0].res, res({ ore: 1 })); assert.equal(bad.phase, 'main');
+  const bad = h => { const t = R.apply(draw('beach', h), 0, { type: 'choice', yes: true }, () => 0.9).state; assert.equal(t.phase, 'main'); return t.players[0].res; };
+  assert.deepEqual(bad({ ore: 5 }), res({ ore: 3 })); assert.deepEqual(bad({ ore: 1 }), res({}), 'only one card to lose');
   assert.equal(R.count(R.apply(draw('beach'), 0, { type: 'choice', yes: true }, () => 0.9).state.players[0].res), 0, 'nothing to lose');
   const rng = seeded(78); let lucky = 0; for (let i = 0; i < 3000; i++) if (R.apply(s, 0, { type: 'choice', yes: true }, rng).events[0].answer === 'good') lucky++; assert.ok(Math.abs(lucky / 3000 - 2 / 3) < 0.03);
 });

@@ -38,7 +38,7 @@ export const FORTUNE = {
   plague: { copies: 1, text: 'The plague is hitting your colonies. Lose one settlement. If you only have cities, degrade one to a settlement.', does: [['loseTown']] },
   elNino: { copies: 1, text: 'El Ni\u00f1o weather brought sunny skies all summer. Everyone draws one wheat and one sheep.', does: [['everyone', 'wheat', 1], ['everyone', 'sheep', 1]] },
   sorcerer: { copies: 5, text: 'A sorcerer is doing some weird incantations in front of your house. Should you trust him?', does: [['choice']] },
-  beach: { copies: 5, text: "A beautiful day to go to the beach, isn't it?", does: [['choice']] },
+  beach: { copies: 3, text: "A beautiful day to go to the beach, isn't it?", does: [['choice']] },
   tipoff: { copies: 3, text: "You got tipped off. You know where the robber lives. Go pay him a visit, then move him where you'd like.", does: [['robber']] },
   workers: { copies: 3, text: 'A new force of enslaved workers just arrived. Build one road for free.', does: [['freeRoad', 1]] },
   rats: { copies: 3, text: 'Rats. An infestation. Lose one random resource.', does: [['loseRandom', 1]] },
@@ -54,6 +54,6 @@ export const CHOICES = {
   beach: {
     goodChance: 2 / 3,
     good: { why: 'Indeed! And you found a stray sheep there.', what: 'Bring it home with you.', does: [['gain', 'sheep', 1]] },
-    bad: { why: 'Such a beautiful day that you left without locking your door.', what: 'Lose one random resource.', does: [['loseRandom', 1]] },
+    bad: { why: 'Such a beautiful day that you left without locking your door.', what: 'Lose two random resources.', does: [['loseRandom', 2]] },
   },
 };

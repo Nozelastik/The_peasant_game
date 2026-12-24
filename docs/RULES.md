@@ -25,7 +25,7 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 
 ## Fortune cards
 
-58 cards in `public/js/engine/fortune.js`. Used cards are shuffled back in when the pile runs out.
+56 cards in `public/js/engine/fortune.js`. Used cards are shuffled back in when the pile runs out.
 
 | Key | Copies | Effect |
 |---|---|---|
@@ -46,7 +46,7 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 | `plague` | 1 | Lose a settlement, or downgrade a city if you only have cities. Your very last settlement is spared |
 | `elNino` | 1 | Everyone takes 1 wheat and 1 sheep |
 | `sorcerer` | 5 | No: nothing. Yes: 2 in 3 discard 1; 1 in 3 discard 1, then take any 3 |
-| `beach` | 5 | No: nothing. Yes: 2 in 3 take 1 sheep; 1 in 3 lose 1 random card |
+| `beach` | 3 | No: nothing. Yes: 2 in 3 take 1 sheep; 1 in 3 lose 2 random cards |
 | `tipoff` | 3 | Move the robber (extortion, desert and stealing as usual).|
 | `workers` | 3 | Build 1 road for free |
 | `rats` | 3 | Lose 1 random card |
