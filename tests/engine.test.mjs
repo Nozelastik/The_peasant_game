@@ -339,10 +339,10 @@ test('extorting closes the desert for that robber move', () => {
   no(t, 0, { type: 'moveRobber', at: d }, /extortionists/);
 });
 /* ---------- fortune cards ---------- */
-const COPIES = { ugly: 5, sewers: 3, affair: 3, earthquake: 2, silos: 2, king: 5, riot: 2, daughter: 3, panhandler: 3, rocks: 2, rinderpest: 1, plague: 1, elNino: 1, sorcerer: 5, tipoff: 3, workers: 3, rats: 3 };
+const COPIES = { ugly: 5, sewers: 3, affair: 3, lord: 2, taxes: 3, earthquake: 2, silos: 2, king: 5, riot: 2, daughter: 3, panhandler: 3, rocks: 2, rinderpest: 1, plague: 1, elNino: 1, sorcerer: 5, tipoff: 3, workers: 3, rats: 3 };
 const draw = (card, hand = {}, seed = 2) => { const s = blank(); s.buildings[20] = { p: 0, type: 'settlement' }; s.buildings[45] = { p: 0, type: 'settlement' }; give(s, 0, { wheat: 1, ...hand }); if (hand.wheat) give(s, 0, { wheat: 1 }); s.fortune = [card]; return act(s, 0, { type: 'fortune', pay: 'wheat' }, seeded(seed)); };
 test('fortune: copies, cost, two per turn, used cards come back', () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(FORTUNE).map(([k, c]) => [k, c.copies])), COPIES); assert.equal(newGame().fortune.length, 47);
+  assert.deepEqual(Object.fromEntries(Object.entries(FORTUNE).map(([k, c]) => [k, c.copies])), COPIES); assert.equal(newGame().fortune.length, 52);
   const s = blank(); give(s, 0, { wheat: 1, wood: 3 }); s.fortune = ['rocks', 'rocks']; s.fortuneUsed = ['king'];
   no(s, 0, { type: 'fortune', pay: 'ore' });
   let t = act(s, 0, { type: 'fortune', pay: 'wheat' }); no(t, 0, { type: 'fortune', pay: 'wheat' }, /no wheat/); t = act(t, 0, { type: 'fortune', pay: 'wood' });
@@ -386,13 +386,41 @@ test('fortune: the sorcerer is bad two times out of three, and free to refuse', 
   const rng = seeded(77); let lucky = 0; for (let i = 0; i < 3000; i++) if (R.apply(s, 0, { type: 'sorcerer', trust: true }, rng).events[0].answer === 'good') lucky++; assert.ok(Math.abs(lucky / 3000 - 1 / 3) < 0.03);
 });
 test('fortune: blackmail is kept, secret, and only works on whoever just moved the robber', () => {
-  let s = draw('affair'); assert.deepEqual(s.players[0].kept, ['affair']); assert.equal(s.phase, 'main');
+  let s = draw('affair'); assert.deepEqual(s.players[0].kept.map(k => k.card), ['affair']); assert.equal(s.phase, 'main');
   assert.equal(R.redact({ t: 'fortune', p: 0, card: 'affair' }, 1).card, null); assert.equal(R.viewFor(s, 1).players[0].kept, undefined); assert.equal(R.viewFor(s, 1).players[0].keptCount, 1);
   no(s, 0, { type: 'blackmail', card: 0 }, /Wait/);
   s.turn = 1; s.phase = 'robber'; give(s, 1, { ore: 2 }); s.buildings = {}; const to = [0, 1, 2].find(h => h !== s.robber && s.hexes[h].terrain !== 'desert'); s = act(s, 1, { type: 'moveRobber', at: to });
   assert.ok(R.canBlackmail(s, 0)); no(s, 2, { type: 'blackmail', card: 0 });
   const t = act(s, 0, { type: 'blackmail', card: 1 }); assert.equal(t.players[0].res.ore, 1); assert.equal(t.players[0].kept.length, 0); no(t, 0, { type: 'blackmail', card: 0 });
   let u = act(s, 1, { type: 'endTurn' }); assert.ok(R.canBlackmail(u, 0)); u = R.apply(u, 2, { type: 'roll' }, dice(1, 2)).state; assert.ok(!R.canBlackmail(u, 0), 'too late once the next player rolls');
+});
+test('fortune: cheap labor promotes two settlements for the price of one city', () => {
+  let s = draw('lord'); assert.equal(s.phase, 'main'); assert.equal(R.viewFor(s, 1).players[0].kept, undefined, 'opponents see a card back'); assert.equal(R.redact({ t: 'fortune', p: 0, card: 'lord' }, 1).card, null);
+  no(s, 0, { type: 'useKept', card: 'lord' }, /2 wheat and 3 ore/); no(s, 0, { type: 'useKept', card: 'taxes' }, /do not have/); no(s, 1, { type: 'useKept', card: 'lord' }, /not your turn/);
+  give(s, 0, { wheat: 2, ore: 3 }); const one = structuredClone(s); delete one.buildings[45]; no(one, 0, { type: 'useKept', card: 'lord' }, /two settlements/);
+  const early = { ...structuredClone(s), phase: 'roll', rolled: false };
+  for (const [from, after] of [[s, 'main'], [early, 'roll']]) {
+    let t = act(from, 0, { type: 'useKept', card: 'lord' }); assert.equal(t.phase, 'promote'); assert.equal(R.count(t.players[0].res), 0); no(t, 0, { type: 'endTurn' }, /which settlements/); no(t, 0, { type: 'promote', at: 3 });
+    t = act(t, 0, { type: 'promote', at: 20 }); no(t, 0, { type: 'promote', at: 20 }); t = act(t, 0, { type: 'promote', at: 45 });
+    assert.equal(t.phase, after); assert.equal(t.players[0].left.city, from.players[0].left.city - 2); assert.equal(t.players[0].left.settlement, from.players[0].left.settlement + 2); assert.equal(R.publicPoints(t, 0), 4); assert.deepEqual(t.players[0].kept, []); assert.ok(t.fortuneUsed.includes('lord'));
+  }
+});
+test('fortune: the tax knights come back on your third turn after drawing, not before', () => {
+  let s = draw('taxes'); const n = s.players.length; let turns = 0;
+  no(s, 0, { type: 'useKept', card: 'taxes' }, /3 of your turns/);
+  while (turns < 3) { s.phase = 'main'; s.rolled = true; s = act(s, s.turn, { type: 'endTurn' }); if (s.turn === 0 && ++turns < 3) no(s, 0, { type: 'useKept', card: 'taxes' }, /at sea|next turn/); }
+  assert.equal(n, s.players.length); assert.equal(s.phase, 'roll'); const had = R.count(s.players[0].res);
+  s = act(s, 0, { type: 'useKept', card: 'taxes' }); assert.equal(s.phase, 'pick'); s = act(s, 0, { type: 'pickRes', res: { ore: 1, sheep: 1 } });
+  assert.equal(s.phase, 'roll', 'you still have to roll'); assert.equal(R.count(s.players[0].res), had + 2); assert.equal(s.players[0].kept.length, 0);
+});
+test('a rolled 7: 8 cards or more lose half, rounded down; 7 are safe; a knight costs nobody cards', () => {
+  const hands = [7, 8, 9, 13], owes = { 1: 4, 2: 4, 3: 6 };
+  const s = mainPhase(4); hands.forEach((k, i) => give(s, i, { wood: Math.min(k, 3), ore: k - Math.min(k, 3) })); s.friendlyUsed = true;
+  const roll = { ...structuredClone(s), phase: 'roll', rolled: false };
+  let t = R.apply(roll, 0, { type: 'roll' }, dice(3, 4)).state; assert.equal(t.phase, 'discard'); assert.deepEqual(t.discards, owes); no(t, 0, { type: 'moveRobber', at: 3 }, /Waiting/);
+  no(t, 2, { type: 'discard', res: { ore: 3 } }, /exactly 4/); for (const i of [1, 2, 3]) t = act(t, i, { type: 'discard', res: { ore: owes[i] } });
+  assert.equal(t.phase, 'robber'); assert.deepEqual(t.players.map(p => R.count(p.res)), [7, 4, 5, 7]);
+  s.players[0].dev = [{ type: 'knight', turn: 0 }]; const k = act(s, 0, { type: 'playDev', card: 'knight' }); assert.equal(k.phase, 'robber'); assert.deepEqual(k.players.map(p => R.count(p.res)), hands);
 });
 test('named sheep are single cards that travel, and only their holder sees them', () => {
   const s0 = R.createGame({ mode: 'knight', players: [{ name: 'a', colour: 'red' }, { name: 'b', colour: 'blue' }], flock: Array.from({ length: 19 }, (_, i) => 'S' + i) }, seeded(1)); let s = skipSetup(s0); s.phase = 'main'; s.rolled = true;

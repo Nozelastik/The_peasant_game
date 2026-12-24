@@ -13,6 +13,7 @@ export class LocalGame {
   constructor({ setup, saved }) {
     this.kind = 'local';
     this.setup = setup || saved.setup;
+    for (const p of saved?.state.players || []) p.kept = p.kept.map(k => (k.card ? k : { card: k, ready: 0 }));      // games saved when there was one kind of kept card
     this.state = saved?.state || createGame({ ...this.setup, flock: localFlock().map(x => x.name) });
     this.viewer = mustAct(this.state)[0] ?? this.state.winner ?? 0;
     this.save();

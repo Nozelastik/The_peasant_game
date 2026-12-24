@@ -29,6 +29,7 @@ export function botAction(s, p, rng) {
   if (s.phase === 'steal') { const from = R.robberVictims(s, p)[0]; return { type: 'steal', from, card: Math.floor(rng() * R.handSize(s.players[from])) }; }
   if (s.phase === 'amend' && rng() < 0.3) { const from = +Object.keys(s.roads).find(e => s.roads[e] === p), to = R.amendSpots(s, p, from); if (to.length) return { type: 'amendRoad', from, to: to[Math.floor(rng() * to.length)] }; }
   if (s.phase === 'main' || s.phase === 'roll') {
+    const kept = me.kept.find(k => k.card !== 'affair' && !R.whyNotKept(s, p, k)); if (kept) return { type: 'useKept', card: kept.card };
     const card = me.dev.find(d => R.canPlayDev(s, d) && (d.type !== 'roadBuilding' || R.legalRoads(s, p).length));
     if (card) {
       const a = { type: 'playDev', card: card.type };

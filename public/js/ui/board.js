@@ -88,7 +88,7 @@ export function createBoard(host, view) {
   L('tokens').innerHTML = view.hexes.map((hx, i) => {
     if (!hx.number) return '';
     const hot = hx.number === 6 || hx.number === 8, both = twoIsTwelve(view) && (hx.number === 2 || hx.number === 12), n = both ? 2 : 6 - Math.abs(7 - hx.number);
-    return at(i, `<g class="token" data-hex="${i}" data-land="${hx.terrain}"><ellipse cy="9" rx="28" ry="23" fill="#1d1712" opacity=".55"/><ellipse cy="4" rx="27" ry="22.5" fill="#9c8450" stroke="#1d1712" stroke-width="2"/>
+    return at(i, `<g class="token" data-hex="${i}" data-land="${hx.terrain}"><ellipse cy="7" rx="28" ry="23" fill="#1d1712" opacity=".55"/><ellipse cy="2" rx="27" ry="22.5" fill="#9c8450" stroke="#1d1712" stroke-width="2"/>
       <image href="${url('board/token')}" x="-28" y="-24" width="56" height="46" preserveAspectRatio="none"/>
       <text y="6" text-anchor="middle" class="${hot ? 'hot' : both ? 'both' : ''}">${both ? '2/12' : hx.number}</text><g fill="${hot ? '#a32a22' : '#1d1712'}">${Array.from({ length: n }, (_, k) => `<circle cx="${(k - (n - 1) / 2) * 6}" cy="13" r="1.9"/>`).join('')}</g></g>`, -RAISE);
   }).join('');

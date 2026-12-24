@@ -143,8 +143,23 @@ export function extortTargets(s) {
   return s.players.map((_, i) => i).filter(i => i !== s.turn && !s.asked.includes(i) && handSize(s.players[i]) > 0 && robberSpots(s, [...s.spared, i], true).length);
 }
 // House rules on the fortune cards: whom you can blackmail now, and what the plague can take.
-const keptCards = pl => (pl.kept ? pl.kept.length : pl.keptCount);
-export const canBlackmail = (s, p) => keptCards(s.players[p]) > 0 && s.mover !== null && !s.discards[s.mover] && s.mover !== p && s.phase !== 'over' && handSize(s.players[s.mover]) > 0;
+const holds = (pl, card) => !!pl.kept?.some(k => k.card === card);
+export const canBlackmail = (s, p) => holds(s.players[p], 'affair') && s.mover !== null && !s.discards[s.mover] && s.mover !== p && s.phase !== 'over' && handSize(s.players[s.mover]) > 0;
+// A kept card (`k` = one entry of player.kept): why it cannot be used now, or null if it can.
+export const turnsLeft = (s, k) => Math.max(0, Math.ceil((k.ready - s.turnNo) / s.players.length));
+export function whyNotKept(s, p, k) {
+  if (k.card === 'affair') return canBlackmail(s, p) ? null : 'Play it right after somebody else has moved the robber, before the next player rolls.';
+  const me = s.players[p], wait = turnsLeft(s, k);
+  if (wait) return wait === 1 ? 'They land on your next turn.' : `Still at sea. Back in ${wait} of your turns.`;
+  if (s.turn !== p) return 'You can use it on your turn.';
+  if (s.phase !== 'roll' && s.phase !== 'main') return 'Finish what you are doing first.';
+  if (k.card === 'lord') {
+    if (legalCities(s, p).length < 2) return 'You need two settlements to promote.';
+    if (me.left.city < 2) return 'You need two cities left to build.';
+    if (!canPay(me.res, COSTS.city)) return 'You need the price of one city: 2 wheat and 3 ore.';
+  }
+  return null;
+}
 export function plagueSpots(s, p) {
   const mine = Object.keys(s.buildings).map(Number).filter(v => s.buildings[v].p === p);
   const small = mine.filter(v => s.buildings[v].type === 'settlement');
@@ -223,7 +238,7 @@ export function apply(prev, p, action, rng = secureRandom) {
 const WRONG_PHASE = {
   roll: 'Roll the dice first.', discard: 'Waiting for players to discard.', robber: 'Move the robber first.',
   steal: 'Choose a card to steal first.', desertGift: 'Take your resource from the desert first.', amend: 'Finish the road amendment first.',
-  pick: 'Take your resources first.', loseRoad: 'Choose which road you lose first.', loseTown: 'Choose what the plague takes first.', sorcerer: 'Answer the sorcerer first.', freeRoads: 'Place your free roads first.', main: 'You have already rolled.',
+  pick: 'Take your resources first.', loseRoad: 'Choose which road you lose first.', loseTown: 'Choose what the plague takes first.', sorcerer: 'Answer the sorcerer first.', promote: 'Choose which settlements become cities first.', freeRoads: 'Place your free roads first.', main: 'You have already rolled.',
   setupSettlement: 'Place a starting settlement first.', setupRoad: 'Place a road next to your new settlement first.',
 };
 
@@ -370,9 +385,10 @@ function proceed(ctx) {
     if (what === 'loseTown' && plagueSpots(s, p).length) { s.phase = 'loseTown'; return; }
     if (what === 'freeRoad' && legalRoads(s, p).length) { s.freeRoads = x; s.phase = 'freeRoads'; return; }
     if (what === 'sorcerer') { s.phase = 'sorcerer'; return; }
+    if (what === 'promote') { s.promotes = x; s.phase = 'promote'; return; }
     if (what === 'robber') { callRobber(s); return; }
   }
-  s.phase = 'main'; s.why = null;
+  s.why = null; afterRobber(ctx);                             // kept cards may be used before the roll
 }
 // Sheep cards are individuals, because winners name them. After every action, make sure the
 // right number stands with each player, moving the very same animals that changed hands.
@@ -514,9 +530,9 @@ const ACTIONS = {
     must(s.fortunesDrawn < rulesOf(s).house.fortunePerTurn, `Only ${rulesOf(s).house.fortunePerTurn} fortune cards per turn.`);
     pay(s, me, { [a.pay]: 1 }); s.fortunesDrawn++;
     if (!s.fortune.length) { s.fortune = shuffle(s.fortuneUsed, rng); s.fortuneUsed = []; }
-    const card = s.fortune.pop(), { keep, does } = FORTUNE[card];
+    const card = s.fortune.pop(), { keep, does, wait = 0 } = FORTUNE[card];
     emit({ t: 'fortune', p, card, paid: a.pay });
-    if (keep) { me.kept.push(card); return; }
+    if (keep) { me.kept.push({ card, ready: s.turnNo + wait * s.players.length }); return; }
     s.fortuneUsed.push(card);
     s.why = card; s.todo = structuredClone(does);
     proceed(ctx);
@@ -550,12 +566,32 @@ const ACTIONS = {
     if (a.trust) { s.why = 'sorcerer-' + answer; s.todo = structuredClone(SORCERER[answer].does); }
     proceed(ctx);
   } },
-  // The one fortune card you keep: take a card from whoever just moved the robber, until the next player rolls.
-  blackmail: { phases: ['roll', 'main', 'discard', 'robber', 'steal', 'desertGift', 'freeRoads', 'pick', 'loseRoad', 'loseTown', 'sorcerer'], anyone: true, run(ctx, a) {
+  // Kept fortune cards that you use on your own turn.
+  useKept: { phases: ['roll', 'main'], run(ctx, a) {
+    const { s, p, me, emit } = ctx, mine = me.kept.filter(k => k.card === a.card && k.card !== 'affair').sort((x, y) => x.ready - y.ready)[0];
+    must(mine, 'You do not have that card.');
+    const no = whyNotKept(s, p, mine); must(!no, no);
+    const { cost, does } = FORTUNE[mine.card];
+    me.kept.splice(me.kept.indexOf(mine), 1); s.fortuneUsed.push(mine.card);
+    if (cost) pay(s, me, COSTS[cost]);
+    s.offers = [];
+    emit({ t: 'useKept', p, card: mine.card, paid: cost ? COSTS[cost] : null });
+    s.why = mine.card; s.todo = structuredClone(does);
+    proceed(ctx);
+  } },
+  promote: { phases: ['promote'], run(ctx, a) {
     const { s, p, me, emit } = ctx;
-    must(me.kept.length, 'You have nothing on the robber.');
+    must(legalCities(s, p).includes(a.at), 'Choose one of your settlements.');
+    s.buildings[a.at] = { p, type: 'city' }; me.left.city--; me.left.settlement++;
+    emit({ t: 'build', p, type: 'city', at: a.at, free: true });
+    if (--s.promotes < 1) proceed(ctx);
+  } },
+  // The affair: take a card from whoever just moved the robber, until the next player rolls.
+  blackmail: { phases: ['roll', 'main', 'discard', 'robber', 'steal', 'desertGift', 'freeRoads', 'pick', 'loseRoad', 'loseTown', 'sorcerer', 'promote'], anyone: true, run(ctx, a) {
+    const { s, p, me, emit } = ctx;
+    must(holds(me, 'affair'), 'You have nothing on the robber.');
     must(canBlackmail(s, p), 'Wait until somebody else moves the robber and has cards to take.');
-    s.fortuneUsed.push(me.kept.pop());
+    me.kept.splice(me.kept.findIndex(k => k.card === 'affair'), 1); s.fortuneUsed.push('affair');
     emit({ t: 'blackmail', p, from: s.mover });
     steal(ctx, s.mover, a.card);
     s.offers = [];
@@ -666,7 +702,7 @@ export function viewFor(state, me) {
     pl.points = over ? totalPoints(state, i) : publicPoints(state, i);
     pl.resCount = count(pl.res); pl.devCount = pl.dev.length;
     pl.roadLength = roadLength(state, i);
-    pl.keptCount = pl.kept.length; delete pl.kept;
+    pl.keptCount = pl.kept.length; if (i !== me) delete pl.kept;
     if (i === me) pl.hiddenPoints = hiddenPoints(pl);
     else if (!over) { delete pl.res; delete pl.dev; }
   });

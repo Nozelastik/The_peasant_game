@@ -71,6 +71,7 @@ export const AFTER = {
   townLost(e, t) { sfx('robber'); t.toast(`The plague takes ${e.was === 'city' ? 'the walls of a city' : 'a settlement'} from ${e.p === t.me ? 'you' : t.name(e.p)}.`); },
   droughtOver(e, t) { t.toast(`The ${RES_NAME[e.res]} are back.`); },
   blackmail(e, t) { sfx('award'); t.banner(`${t.name(e.p)} blackmails ${t.name(e.from)}`, e.p); fly({ from: t.place(e.p, 'dev'), to: t.centre, face: 'fortune-affair', back: 'fortune', flip: true, ms: 600, size: 60, endSize: 200 }); return sleep(900); },
+  useKept(e, t) { sfx('award'); if (e.paid) spend(t, e.p, e.paid); t.banner(e.card === 'lord' ? 'Cheap labor arrives' : 'The knights return', e.p); fly({ from: t.place(e.p, 'dev'), to: t.centre, face: 'fortune-' + e.card, back: 'fortune', flip: true, ms: 600, size: 60, endSize: 200 }); return sleep(900); },
   noSteal(e, t) { if (e.p === t.me) t.toast('Nobody there to rob.'); },
   steal(e, t) {
     sfx('steal');

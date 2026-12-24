@@ -12,14 +12,19 @@
 //   ['loseTown']              the player chooses a settlement, or if they only have cities, a city to downgrade
 //   ['noProduction', 'sheep', n]   for the next n rolls
 //   ['robber'] / ['freeRoad', n] / ['sorcerer']
-// `keep: true` means the card goes to the player's hand instead of happening at once.
+//   ['promote', n]            the player turns n settlements into cities
+// `keep: true` means the card goes to the player's hand instead of happening at once. They use it
+// on their own turn, before or after rolling. `wait: n` = not before their n-th turn after drawing it.
+// `cost: 'city'` = using it costs one city. (The affair is special: see `blackmail` in rules.js.)
 //
 // Artwork goes in the window at the top of the card: assets/cards/fortune-<key>.png
 
 export const FORTUNE = {
   ugly: { copies: 5, text: "A peasant thinks you're ugly. Discard a card and go cry about it someplace else.", does: [['discard', 1]] },
   sewers: { copies: 3, text: "The neighborhood sewerage isn't working. People are pooping in the streets. They're not happy. As their master, give them all your in-hand resources to ease their anger.", does: [['loseAll']] },
-  affair: { copies: 3, keep: true, text: "Your wife is having an affair with the robber. You could tell the robber's wife, but you'd rather blackmail him. Reveal this card to steal one resource from the player moving the robber." },
+  affair: { copies: 3, keep: true, name: 'The affair', text: "Your wife is having an affair with the robber. You could tell the robber's wife, but you'd rather blackmail him. Reveal this card to steal one resource from the player moving the robber." },
+  lord: { copies: 2, keep: true, name: 'Cheap labor', cost: 'city', text: 'The lord next door owes you big time. He sends some cheap labor your way. You can use this card anytime to promote two settlements into cities for the price of one.', does: [['promote', 2]] },
+  taxes: { copies: 3, keep: true, name: 'Island taxes', wait: 3, text: "You've sent some of your knights to collect taxes on some neighbouring islands. They'll return with two free resources, but it's a long trip. You can only use this card in 3 turns.", does: [['pick', 2]] },
   earthquake: { copies: 2, text: 'The mighty gods are making the earth shake and shiver. Your roads are no match against an earthquake. Lose one road.', does: [['loseRoad']] },
   silos: { copies: 2, text: "Some crazy peasant is on a rampage setting your town's silos on fire. Lose all your wheat.", does: [['loseAll', 'wheat']] },
   king: { copies: 5, text: 'The king is happy with your work on the island. He sends his regards, and some well deserved supplies. Take three resources of your choice from the bank.', does: [['pick', 3]] },

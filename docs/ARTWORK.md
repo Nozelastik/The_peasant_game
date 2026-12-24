@@ -23,7 +23,7 @@ The number sits in the middle, so keep the centre calm. The board is tilted, so 
 |---|---|
 | `wood` `brick` `sheep` `wheat` `ore` | **Only the resource**, a `.png` with a transparent background, about 800 px on its longest side. The game centres it above the name. Crop it tight: empty margins make it look smaller |
 | `dev-knight` `dev-roadBuilding` `dev-yearOfPlenty` `dev-monopoly` `dev-victoryPoint` | **Only the picture for the window at the top**, 1000 × 724 px. The game prints the title and the joke underneath |
-| `fortune-ugly` `fortune-sewers` `fortune-affair` `fortune-earthquake` `fortune-silos` `fortune-king` `fortune-riot` `fortune-daughter` `fortune-panhandler` `fortune-rocks` `fortune-rinderpest` `fortune-plague` `fortune-elNino` `fortune-sorcerer` `fortune-tipoff` `fortune-workers` `fortune-rats` | The same kind of window, 1000 × 724 px. The game prints the text underneath |
+| `fortune-ugly` `fortune-sewers` `fortune-affair` `fortune-lord` `fortune-taxes` `fortune-earthquake` `fortune-silos` `fortune-king` `fortune-riot` `fortune-daughter` `fortune-panhandler` `fortune-rocks` `fortune-rinderpest` `fortune-plague` `fortune-elNino` `fortune-sorcerer` `fortune-tipoff` `fortune-workers` `fortune-rats` | The same kind of window, 1000 × 724 px. The game prints the text underneath |
 | `frame-wood` … `frame-ore`, `dev`, `fortune` | The blank cards themselves, 300 × 420, if you want another frame. A resource frame includes its name |
 | `back-resource` `back-dev` `back-fortune` | The backs |
 | `shine` | Optional transparent layer over every front: foil, dirt, stains |

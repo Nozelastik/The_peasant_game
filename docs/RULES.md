@@ -25,13 +25,15 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 
 ## Fortune cards
 
-47 cards in `public/js/engine/fortune.js`. Used cards are shuffled back in when the pile runs out.
+52 cards in `public/js/engine/fortune.js`. Used cards are shuffled back in when the pile runs out.
 
 | Key | Copies | Effect |
 |---|---|---|
 | `ugly` | 5 | Discard 1 of your choice |
 | `sewers` | 3 | Lose your whole hand to the bank |
 | `affair` | 3 | **Kept.** After somebody else moves the robber, and until the next player rolls, take a card from them |
+| `lord` | 2 | **Kept.** On your turn, before or after rolling: pay for one city, promote two settlements. You need two settlements and two unbuilt cities |
+| `taxes` | 3 | **Kept.** From your third turn after drawing it, before or after rolling: take any 2 |
 | `earthquake` | 2 | Lose one of your roads, your choice |
 | `silos` | 2 | Lose all your wheat |
 | `king` | 5 | Take any 3 |

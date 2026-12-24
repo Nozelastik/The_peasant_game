@@ -76,6 +76,7 @@ export const LOG = {
   drought: e => `Rinderpest. No ${RES_NAME[e.res]} for the next ${e.rolls} rolls.`,
   droughtOver: e => `The ${RES_NAME[e.res]} are back on their feet.`,
   blackmail: (e, n) => `${n(e.p)} knows what the robber has been up to, and blackmails ${n(e.from)}.`,
+  useKept: (e, n) => ({ lord: `${n(e.p)} calls in a favour. Cheap labor turns two settlements into cities.`, taxes: `${n(e.p)}'s knights sail home with the tax money.` })[e.card],
   take: (e, n) => `${n(e.p)} takes ${listRes(e.res)}.`,
   lose: (e, n) => `${n(e.p)} loses ${listRes(e.res)}.`,
   award: (e, n) => (e.p === null ? `Nobody holds the ${AWARD[e.award]} any more.` : `${n(e.p)} takes the ${AWARD[e.award]}${e.from === null ? '' : ` from ${n(e.from)}`}.`),
