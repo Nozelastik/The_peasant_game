@@ -16,7 +16,6 @@ export const soundOn = () => on;
 export function setSound(v) {
   on = v; store.set('tpg.sound', v);
   for (const k of wanted) v ? start(k) : tracks[k]?.pause();
-  if (!v) speechSynthesis?.cancel?.();
   document.dispatchEvent(new Event('soundchange'));
 }
 const level = k => MUSIC[k].volume * (ducked ? 0.35 : 1);
@@ -75,29 +74,19 @@ export function sfx(name) {
 }
 
 /* ---------- narration ---------- */
-const VOICES = [/ryan|george|thomas/i, /daniel/i, /uk english male/i, /arthur|oliver/i, /\b(guy|david|mark|alex|fred)\b/i];
-function deepVoice() {
-  const en = (window.speechSynthesis?.getVoices() || []).filter(v => v.lang?.startsWith('en'));
-  for (const r of VOICES) { const v = en.find(x => r.test(x.name)); if (v) return v; }
-  return en.find(v => v.lang === 'en-GB') || en[0] || null;
-}
-window.speechSynthesis?.getVoices();        // Chrome fills this list in lazily
-// Speaks one line. Resolves when it is over, always, even with no voice at all.
-export function speak(text, n) {
-  let stop, clip;
-  const done = new Promise(resolve => {
-    const silent = 900 + text.length * 62;   // reading time
-    const timers = [];
-    stop = () => { timers.forEach(clearTimeout); clip?.pause(); window.speechSynthesis?.cancel(); resolve(); };
-    if (on && has(`narration/line-${n}`)) { clip = new Audio(url(`narration/line-${n}`)); clip.onended = clip.onerror = stop; clip.play().catch(() => timers.push(setTimeout(stop, silent))); return; }
-    const voice = on && deepVoice();
-    if (!voice) { timers.push(setTimeout(stop, silent)); return; }
-    const u = new SpeechSynthesisUtterance(text);
-    Object.assign(u, { voice, lang: voice.lang, pitch: 0.45, rate: 0.84 });
-    u.onend = () => timers.push(setTimeout(stop, 450));
-    u.onerror = () => timers.push(setTimeout(stop, silent));
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-    timers.push(setTimeout(stop, silent * 2.2));      // some browsers never report the end
-  });
-  return { done, stop: () => stop() };
+// Plays the recorded proclamation. show(i) is called as each line begins, end() once at the end.
+// Without the file, or with the sound off, the lines keep the same timing in silence.
+export function proclaim(times, show, end) {
+  const clip = has('narration/proclamation') ? new Audio(url('narration/proclamation')) : null, began = performance.now();
+  let line = -1, live = false, over = false;
+  const mute = () => { if (clip) clip.muted = !on; };
+  const stop = () => { if (over) return; over = true; clearInterval(timer); clip?.pause(); document.removeEventListener('soundchange', mute); };
+  mute(); document.addEventListener('soundchange', mute);
+  clip?.play().then(() => { live = true; }).catch(() => {});
+  const timer = setInterval(() => {
+    const now = live ? clip.currentTime : (performance.now() - began) / 1000;
+    while (line + 2 < times.length && now >= times[line + 1]) show(++line);
+    if (live ? clip.ended : now >= times.at(-1)) { stop(); end(); }
+  }, 60);
+  return stop;
 }

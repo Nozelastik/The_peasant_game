@@ -6,7 +6,7 @@
 //   viewFor(state, playerIndex)   what that player is allowed to see
 
 import { RESOURCES, COSTS, MODES, MAX_PLAYERS, FORTUNE_COST } from './config.js';
-import { FORTUNE } from './fortune.js';
+import { FORTUNE, SORCERER } from './fortune.js';
 import { GEO, otherEnd } from './geometry.js';
 
 export class RuleError extends Error {}
@@ -45,26 +45,48 @@ export function makeBoard(mode, rng) {
   }
 }
 
-export function createGame({ mode = 'peasant', players }, rng = secureRandom) {
+// flock: names given to sheep by past winners, see nameSheep in the screens.
+export function createGame({ mode = 'peasant', players, flock = [] }, rng = secureRandom) {
   must(own(MODES, mode), 'Unknown game mode.');
   must(players.length >= 2 && players.length <= MAX_PLAYERS, `The game needs 2 to ${MAX_PLAYERS} players.`);
   const m = MODES[mode], big = players.length > 4 ? 1 : 0;
   const { hexes, ports } = makeBoard(mode, rng);
   const deck = shuffle(Object.entries(m.deck[big]).flatMap(([t, n]) => Array(n).fill(t)), rng);
-  return {
-    v: 2, mode, seq: 0, hexes, ports, deck, fortune: fortuneDeck(rng),
+  const s = {
+    v: 3, mode, seq: 0, hexes, ports, deck, fortune: fortuneDeck(rng), fortuneUsed: [], fortunesDrawn: 0,
     robber: hexes.findIndex(h => h.terrain === 'desert'),
     bank: Object.fromEntries(RESOURCES.map(r => [r, m.bankPerResource[big]])),
-    players: players.map(p => ({ name: p.name, colour: p.colour, res: zero(), dev: [], played: [], left: { ...m.limits } })),
+    players: players.map(p => ({ name: p.name, colour: p.colour, res: zero(), dev: [], played: [], kept: [], left: { ...m.limits } })),
     buildings: {}, roads: {},
     phase: 'setupSettlement', setupStep: 0, setupVertex: null,
     turn: 0, turnNo: 0, dice: null, rolled: false, devPlayed: false, freeRoads: 0,
     doubles: 0, friendlyUsed: false,          // house rules on dice
     extort: null, asked: [], spared: [],      // house rule: extortion, reset at every robber move
+    mover: null,                              // who last moved the robber, for blackmail
+    todo: [], picks: 0, why: null,            // steps of a fortune card still to do
+    drought: null,                            // { res, rolls } while something does not produce
+    flock: flock.slice(-m.bankPerResource[big]), sheepAt: Array(m.bankPerResource[big]).fill(-1),   // -1 = in the bank
     discards: {}, afterDiscard: 'robber', offers: [], nextOffer: 1,
     longestRoad: { p: null, len: 0 }, largestArmy: { p: null, n: 0 },
     winner: null, log: [],
   };
+  if (m.start) layOut(s, m.start, rng);
+  return s;
+}
+// Beginner setup: colours are drawn at random, and each colour has its fixed place on the map.
+function layOut(s, start, rng) {
+  const colours = shuffle(Object.keys(start).slice(0, Math.max(3, s.players.length)), rng);
+  s.players.forEach((pl, p) => {
+    pl.colour = colours[p];
+    start[pl.colour].forEach(([h, road], k) => {
+      const v = GEO.hexes[h].vertices[0];
+      s.buildings[v] = { p, type: 'settlement' }; pl.left.settlement--;
+      s.roads[road === 'left' ? GEO.hexes[h].edges[5] : GEO.vertices[v].edges.find(e => !GEO.hexes[h].edges.includes(e))] = p; pl.left.road--;
+      if (k === 0) for (const x of GEO.vertices[v].hexes) if (s.hexes[x].terrain !== 'desert') gain(s, pl, { [s.hexes[x].terrain]: 1 });
+    });
+  });
+  herd(s, rng);
+  startTurn(s, pick(s.players.length, rng), () => {});
 }
 const fortuneDeck = rng => shuffle(Object.entries(FORTUNE).flatMap(([k, c]) => Array(c.copies).fill(k)), rng);
 export function setupOrder(n) {
@@ -76,10 +98,12 @@ export function setupOrder(n) {
 
 export const rulesOf = s => MODES[s.mode];
 const house = (s, rule) => rulesOf(s).house[rule];
-// Free corner, nobody next door. House rule "suburbs": your own cities do not count as neighbours.
+// Free corner, nobody next door. House rule "suburbs": your own city does not count as a
+// neighbour, unless it already touches another of your cities.
+const lonelyCity = (s, v, p) => s.buildings[v].type === 'city' && s.buildings[v].p === p && !GEO.vertices[v].adj.some(a => s.buildings[a]?.p === p && s.buildings[a].type === 'city');
 const openVertex = (s, v, p) => !s.buildings[v] && GEO.vertices[v].adj.every(a => {
   const b = s.buildings[a];
-  return !b || (house(s, 'suburbs') && b.p === p && b.type === 'city');
+  return !b || (house(s, 'suburbs') && lonelyCity(s, a, p));
 });
 export const twoIsTwelve = s => house(s, 'twelveIsTwo') && s.players.length === MAX_PLAYERS;
 const pays = (s, number, total) => number === total || (twoIsTwelve(s) && [2, 12].includes(number) && [2, 12].includes(total));
@@ -108,14 +132,23 @@ export function amendSpots(s, p, from) {
   const { [from]: _, ...roads } = s.roads;
   return legalRoads({ ...s, roads }, p).filter(e => e !== from);
 }
-// Where the robber may be sent: anywhere new, except the land of players who paid to be spared.
-export function robberSpots(s, spared = s.spared) {
-  return GEO.hexes.map((_, i) => i).filter(i => i !== s.robber && !GEO.hexes[i].vertices.some(v => spared.includes(s.buildings[v]?.p)));
+// Where the robber may be sent: anywhere new, except the land of players who paid to be spared,
+// and not the desert once you have tried to extort someone.
+export function robberSpots(s, spared = s.spared, extorting = s.asked.length > 0) {
+  return GEO.hexes.map((_, i) => i).filter(i => i !== s.robber && !(extorting && s.hexes[i].terrain === 'desert') && !GEO.hexes[i].vertices.some(v => spared.includes(s.buildings[v]?.p)));
 }
 // Whom the active player may still extort during this robber move.
 export function extortTargets(s) {
   if (s.phase !== 'robber' || !house(s, 'extortion') || s.extort) return [];
-  return s.players.map((_, i) => i).filter(i => i !== s.turn && !s.asked.includes(i) && handSize(s.players[i]) > 0 && robberSpots(s, [...s.spared, i]).length);
+  return s.players.map((_, i) => i).filter(i => i !== s.turn && !s.asked.includes(i) && handSize(s.players[i]) > 0 && robberSpots(s, [...s.spared, i], true).length);
+}
+// House rules on the fortune cards: whom you can blackmail now, and what the plague can take.
+const keptCards = pl => (pl.kept ? pl.kept.length : pl.keptCount);
+export const canBlackmail = (s, p) => keptCards(s.players[p]) > 0 && s.mover !== null && !s.discards[s.mover] && s.mover !== p && s.phase !== 'over' && handSize(s.players[s.mover]) > 0;
+export function plagueSpots(s, p) {
+  const mine = Object.keys(s.buildings).map(Number).filter(v => s.buildings[v].p === p);
+  const small = mine.filter(v => s.buildings[v].type === 'settlement');
+  return mine.length < 2 && small.length ? [] : small.length ? small : mine;      // nobody is wiped off the map
 }
 export function legalCities(s, p) {
   if (s.players[p].left.city < 1) return [];
@@ -181,6 +214,7 @@ export function apply(prev, p, action, rng = secureRandom) {
   must(anyone || s.turn === p, 'It is not your turn.');
   must(phases.includes(s.phase), WRONG_PHASE[s.phase] || 'You cannot do that now.');
   run(ctx, action);
+  if (s.phase !== 'over') herd(s, rng);
   checkWinner(ctx);
   s.seq++;
   s.log = [...s.log, ...events].slice(-80);
@@ -188,7 +222,8 @@ export function apply(prev, p, action, rng = secureRandom) {
 }
 const WRONG_PHASE = {
   roll: 'Roll the dice first.', discard: 'Waiting for players to discard.', robber: 'Move the robber first.',
-  steal: 'Choose a card to steal first.', desertGift: 'Take your resource from the desert first.', amend: 'Finish the road amendment first.', freeRoads: 'Place your free roads first.', main: 'You have already rolled.',
+  steal: 'Choose a card to steal first.', desertGift: 'Take your resource from the desert first.', amend: 'Finish the road amendment first.',
+  pick: 'Take your resources first.', loseRoad: 'Choose which road you lose first.', loseTown: 'Choose what the plague takes first.', sorcerer: 'Answer the sorcerer first.', freeRoads: 'Place your free roads first.', main: 'You have already rolled.',
   setupSettlement: 'Place a starting settlement first.', setupRoad: 'Place a road next to your new settlement first.',
 };
 
@@ -232,7 +267,7 @@ function updateLargestArmy(s, p, emit) {
 function produce(s, total, emit) {
   const due = s.players.map(zero), sources = s.players.map(() => []);
   s.hexes.forEach((h, i) => {
-    if (!pays(s, h.number, total) || i === s.robber) return;
+    if (!pays(s, h.number, total) || i === s.robber || h.terrain === s.drought?.res) return;
     for (const v of GEO.hexes[i].vertices) {
       const b = s.buildings[v];
       if (!b) continue;
@@ -274,7 +309,7 @@ function steal({ s, p, rng, me, emit }, victim, card) {
   emit({ t: 'steal', p, from: victim, res });
 }
 function startTurn(s, p, emit) {
-  Object.assign(s, { turn: p, turnNo: s.turnNo + 1, phase: 'roll', rolled: false, devPlayed: false, freeRoads: 0, doubles: 0, offers: [], dice: null });
+  Object.assign(s, { turn: p, turnNo: s.turnNo + 1, phase: 'roll', rolled: false, devPlayed: false, freeRoads: 0, doubles: 0, fortunesDrawn: 0, offers: [], dice: null });
   emit({ t: 'turn', p });
 }
 function checkWinner({ s, emit }) {
@@ -316,23 +351,60 @@ function nextAmend({ s, p, emit }) {
   if (p + 1 === s.players.length) return startTurn(s, 0, emit);
   s.turn = p + 1; emit({ t: 'amendTurn', p: s.turn });
 }
-// What fortune cards are allowed to do. See fortune.js.
-function fortuneTools(ctx) {
-  const { s, p, rng, emit } = ctx, everyone = s.players.map((_, i) => i);
-  const randomCards = (from, n) => { const out = zero(); shuffle(RESOURCES.flatMap(r => Array(from[r]).fill(r)), rng).slice(0, n).forEach(r => out[r]++); return out; };
-  const lose = (i, n) => { const res = randomCards(s.players[i].res, n); if (count(res)) { pay(s, s.players[i], res); emit({ t: 'lose', p: i, res }); } };
-  return {
-    me: p, everyone, others: everyone.filter(i => i !== p), lose,
-    loseHalf: i => lose(i, Math.floor(count(s.players[i].res) / 2)),
-    take(i, what, n) {
-      const res = what === 'any' ? randomCards(Object.fromEntries(RESOURCES.map(r => [r, s.bank[r] ? n : 0])), n) : { ...zero(), [what]: n };
-      for (const r of RESOURCES) res[r] = Math.min(res[r], s.bank[r]);
-      if (count(res)) { gain(s, s.players[i], res); emit({ t: 'take', p: i, res }); }
-    },
-    give(from, to, n) { const res = randomCards(s.players[from].res, n); if (count(res)) { for (const r of RESOURCES) { s.players[from].res[r] -= res[r]; s.players[to].res[r] += res[r]; } emit({ t: 'trade', p: from, with: to, give: res, want: zero() }); } },
-    moveRobber() { callRobber(s); },
-    freeRoad(n) { const k = Math.min(n, s.players[p].left.road); if (!k || !legalRoads(s, p).length) return false; s.freeRoads = k; s.phase = 'freeRoads'; return true; },
-  };
+// Works through the steps of a fortune card (see fortune.js), stopping whenever the player must choose.
+function proceed(ctx) {
+  const { s, p, me, rng, emit } = ctx;
+  const take = (i, res) => { for (const r of RESOURCES) res[r] = Math.min(res[r] || 0, s.bank[r]); if (count(res)) { gain(s, s.players[i], res); emit({ t: 'take', p: i, res }); } };
+  const lose = res => { if (count(res)) { pay(s, me, res); emit({ t: 'lose', p, res }); } };
+  while (s.todo.length) {
+    const [what, x, n] = s.todo.shift();
+    if (what === 'gain') take(p, { [x]: n });
+    if (what === 'everyone') s.players.forEach((_, i) => take(i, { [x]: n }));
+    if (what === 'loseAll') lose(x ? { ...zero(), [x]: me.res[x] } : { ...me.res });
+    if (what === 'loseRandom') { const res = zero(); shuffle(RESOURCES.flatMap(r => Array(me.res[r]).fill(r)), rng).slice(0, x).forEach(r => res[r]++); lose(res); }
+    if (what === 'noProduction') { s.drought = { res: x, rolls: n }; emit({ t: 'drought', p, res: x, rolls: n }); }
+    if (what === 'discard') { const k = Math.min(x, count(me.res)); if (k) { s.discards = { [p]: k }; s.afterDiscard = 'todo'; s.phase = 'discard'; return; } }
+    if (what === 'pick') { s.picks = Math.min(x, count(s.bank)); if (s.picks) { s.phase = 'pick'; return; } }
+    if (what === 'loseRoad' && Object.values(s.roads).includes(p)) { s.phase = 'loseRoad'; return; }
+    if (what === 'loseTown' && plagueSpots(s, p).length) { s.phase = 'loseTown'; return; }
+    if (what === 'freeRoad' && legalRoads(s, p).length) { s.freeRoads = x; s.phase = 'freeRoads'; return; }
+    if (what === 'sorcerer') { s.phase = 'sorcerer'; return; }
+    if (what === 'robber') { callRobber(s); return; }
+  }
+  s.phase = 'main'; s.why = null;
+}
+// Sheep cards are individuals, because winners name them. After every action, make sure the
+// right number stands with each player, moving the very same animals that changed hands.
+function herd(s, rng) {
+  const at = s.sheepAt, freed = [];
+  s.players.forEach((pl, p) => { const mine = shuffle(at.flatMap((h, i) => (h === p ? [i] : [])), rng); while (mine.length > pl.res.sheep) { const i = mine.pop(); at[i] = -1; freed.push(i); } });
+  s.players.forEach((pl, p) => { let have = at.filter(h => h === p).length; const bank = shuffle(at.flatMap((h, i) => (h === -1 && !freed.includes(i) ? [i] : [])), rng); while (have < pl.res.sheep) { at[freed.length ? freed.shift() : bank.pop()] = p; have++; } });
+}
+
+function rollDice({ s, p, rng, emit }) {
+  const d = [1 + pick(6, rng), 1 + pick(6, rng)], total = d[0] + d[1];
+  s.dice = d; s.why = null;
+  if (s.mover !== p) s.mover = null;                          // too late for blackmail
+  emit({ t: 'dice', p, d });
+  if (total === 7 && house(s, 'friendlyRobber') && !s.friendlyUsed) {
+    s.friendlyUsed = true;
+    return emit({ t: 'friendly', p });                        // still in the roll phase: roll again
+  }
+  const double = d[0] === d[1] && house(s, 'doubles');
+  if (double && ++s.doubles === 3) {                          // the third double pays nobody
+    s.rolled = true; s.afterDiscard = 'main'; s.why = 'doubles';
+    emit({ t: 'tripleDouble', p });
+    s.phase = halveHands(s, 1) ? 'discard' : 'main';
+    return;
+  }
+  s.rolled = !double;
+  if (total !== 7) {
+    produce(s, total, emit);
+    if (double) return emit({ t: 'double', p, n: s.doubles });   // roll again
+    s.phase = 'main'; return;
+  }
+  s.afterDiscard = 'robber';
+  if (halveHands(s, rulesOf(s).handLimit)) s.phase = 'discard'; else callRobber(s);
 }
 
 const ACTIONS = {
@@ -370,32 +442,13 @@ const ACTIONS = {
     nextAmend(ctx);
   } },
   keepRoads: { phases: ['amend'], run(ctx) { nextAmend(ctx); } },
-  roll: { phases: ['roll'], run({ s, p, rng, emit }) {
-    const d = [1 + pick(6, rng), 1 + pick(6, rng)], total = d[0] + d[1];
-    s.dice = d;
-    emit({ t: 'dice', p, d });
-    if (total === 7 && house(s, 'friendlyRobber') && !s.friendlyUsed) {
-      s.friendlyUsed = true;
-      return emit({ t: 'friendly', p });                        // still in the roll phase: roll again
-    }
-    const double = d[0] === d[1] && house(s, 'doubles');
-    if (double && ++s.doubles === 3) {                          // the third double pays nobody
-      s.rolled = true; s.afterDiscard = 'main';
-      emit({ t: 'tripleDouble', p });
-      s.phase = halveHands(s, 1) ? 'discard' : 'main';
-      return;
-    }
-    s.rolled = !double;
-    if (total !== 7) {
-      produce(s, total, emit);
-      if (double) return emit({ t: 'double', p, n: s.doubles });   // roll again
-      s.phase = 'main'; return;
-    }
-    s.afterDiscard = 'robber';
-    if (halveHands(s, rulesOf(s).handLimit)) s.phase = 'discard'; else callRobber(s);
+  roll: { phases: ['roll'], run(ctx) {
+    const { s, emit } = ctx;
+    rollDice(ctx);
+    if (s.drought && --s.drought.rolls < 1) { emit({ t: 'droughtOver', res: s.drought.res }); s.drought = null; }
   } },
-  discard: { phases: ['discard'], anyone: true, run({ s, p, me, emit }, a) {
-    const n = s.discards[p];
+  discard: { phases: ['discard'], anyone: true, run(ctx, a) {
+    const { s, p, me, emit } = ctx, n = s.discards[p];
     must(n, 'You do not have to discard.');
     const res = readRes(a.res);
     must(count(res) === n, `Choose exactly ${n} cards.`);
@@ -403,15 +456,15 @@ const ACTIONS = {
     pay(s, me, res); delete s.discards[p];
     emit({ t: 'discard', p, res });
     if (Object.keys(s.discards).length) return;
-    if (s.afterDiscard === 'main') s.phase = 'main'; else callRobber(s);
+    if (s.afterDiscard === 'main') s.phase = 'main'; else if (s.afterDiscard === 'todo') proceed(ctx); else callRobber(s);
   } },
   moveRobber: { phases: ['robber'], run(ctx, a) {
     const { s, p, emit } = ctx;
     must(Number.isInteger(a.at) && s.hexes[a.at], 'Choose a hex.');
     must(a.at !== s.robber, 'The robber must move to a different hex.');
-    must(robberSpots(s).includes(a.at), 'Somebody there paid you to stay away.');
+    must(robberSpots(s).includes(a.at), s.hexes[a.at].terrain === 'desert' ? 'No desert for extortionists.' : 'Somebody there paid you to stay away.');
     emit({ t: 'robber', p, from: s.robber, to: a.at });
-    s.robber = a.at; s.extort = null;
+    s.robber = a.at; s.extort = null; s.mover = p;
     if (s.hexes[a.at].terrain === 'desert' && house(s, 'desertGift') && count(s.bank)) { s.phase = 'desertGift'; return; }
     if (robberVictims(s, p).length) { s.phase = 'steal'; return; }
     emit({ t: 'noSteal', p }); afterRobber(ctx);
@@ -457,11 +510,54 @@ const ACTIONS = {
     must(house(s, 'fortune'), 'No fortune deck in this mode.');
     must(FORTUNE_COST.includes(a.pay), 'Pay with one wheat or one wood.');
     must(me.res[a.pay] > 0, `You have no ${a.pay}.`);
-    pay(s, me, { [a.pay]: 1 });
-    if (!s.fortune.length) s.fortune = fortuneDeck(rng);
-    const card = s.fortune.pop();
+    must(s.fortunesDrawn < rulesOf(s).house.fortunePerTurn, `Only ${rulesOf(s).house.fortunePerTurn} fortune cards per turn.`);
+    pay(s, me, { [a.pay]: 1 }); s.fortunesDrawn++;
+    if (!s.fortune.length) { s.fortune = shuffle(s.fortuneUsed, rng); s.fortuneUsed = []; }
+    const card = s.fortune.pop(), { keep, does } = FORTUNE[card];
     emit({ t: 'fortune', p, card, paid: a.pay });
-    FORTUNE[card].play(fortuneTools(ctx));
+    if (keep) { me.kept.push(card); return; }
+    s.fortuneUsed.push(card);
+    s.why = card; s.todo = structuredClone(does);
+    proceed(ctx);
+  } },
+  pickRes: { phases: ['pick'], run(ctx, a) {
+    const { s, p, me, emit } = ctx, res = readRes(a.res);
+    must(count(res) === s.picks, `Choose exactly ${s.picks}.`);
+    must(canPay(s.bank, res), 'The bank does not have that.');
+    s.picks = 0; gain(s, me, res); emit({ t: 'take', p, res });
+    proceed(ctx);
+  } },
+  loseRoad: { phases: ['loseRoad'], run(ctx, a) {
+    const { s, p, me, emit } = ctx;
+    must(Number.isInteger(a.at) && s.roads[a.at] === p, 'Choose one of your roads.');
+    delete s.roads[a.at]; me.left.road++;
+    emit({ t: 'roadLost', p, at: a.at }); updateLongestRoad(s, emit);
+    proceed(ctx);
+  } },
+  loseTown: { phases: ['loseTown'], run(ctx, a) {
+    const { s, p, me, emit } = ctx;
+    must(plagueSpots(s, p).includes(a.at), 'Choose one of the marked buildings.');
+    const was = s.buildings[a.at].type; me.left[was]++;
+    if (was === 'city') { s.buildings[a.at] = { p, type: 'settlement' }; me.left.settlement--; } else delete s.buildings[a.at];
+    emit({ t: 'townLost', p, at: a.at, was }); updateLongestRoad(s, emit);
+    proceed(ctx);
+  } },
+  sorcerer: { phases: ['sorcerer'], run(ctx, a) {
+    const { s, p, rng, emit } = ctx;
+    const answer = !a.trust ? 'no' : rng() < SORCERER.goodChance ? 'good' : 'bad';
+    emit({ t: 'sorcerer', p, answer });
+    if (a.trust) { s.why = 'sorcerer-' + answer; s.todo = structuredClone(SORCERER[answer].does); }
+    proceed(ctx);
+  } },
+  // The one fortune card you keep: take a card from whoever just moved the robber, until the next player rolls.
+  blackmail: { phases: ['roll', 'main', 'discard', 'robber', 'steal', 'desertGift', 'freeRoads', 'pick', 'loseRoad', 'loseTown', 'sorcerer'], anyone: true, run(ctx, a) {
+    const { s, p, me, emit } = ctx;
+    must(me.kept.length, 'You have nothing on the robber.');
+    must(canBlackmail(s, p), 'Wait until somebody else moves the robber and has cards to take.');
+    s.fortuneUsed.push(me.kept.pop());
+    emit({ t: 'blackmail', p, from: s.mover });
+    steal(ctx, s.mover, a.card);
+    s.offers = [];
   } },
   build: { phases: ['main', 'freeRoads'], run(ctx, a) {
     const { s, p, me, emit } = ctx;
@@ -561,12 +657,15 @@ const ACTIONS = {
 export function viewFor(state, me) {
   const s = structuredClone(state), over = s.phase === 'over';
   s.deckCount = s.deck.length; delete s.deck;
-  s.fortuneCount = s.fortune.length; delete s.fortune;
+  s.fortuneCount = s.fortune.length; delete s.fortune; delete s.fortuneUsed;
+  // You only recognise the named sheep in your own hand.
+  s.mySheep = s.sheepAt.flatMap((at, i) => (at === me && s.flock[i] ? [s.flock[i]] : [])); delete s.sheepAt;
   s.me = me;
   s.players.forEach((pl, i) => {
     pl.points = over ? totalPoints(state, i) : publicPoints(state, i);
     pl.resCount = count(pl.res); pl.devCount = pl.dev.length;
     pl.roadLength = roadLength(state, i);
+    pl.keptCount = pl.kept.length; delete pl.kept;
     if (i === me) pl.hiddenPoints = hiddenPoints(pl);
     else if (!over) { delete pl.res; delete pl.dev; }
   });
@@ -576,5 +675,6 @@ export function viewFor(state, me) {
 export function redact(e, me) {
   if (e.t === 'steal' && me !== e.p && me !== e.from) return { ...e, res: null };
   if (e.t === 'buyDev' && me !== e.p) return { ...e, card: null };
+  if (e.t === 'fortune' && me !== e.p && FORTUNE[e.card]?.keep) return { ...e, card: null };
   return e;
 }

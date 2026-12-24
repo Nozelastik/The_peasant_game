@@ -8,6 +8,8 @@ export const NARRATION = [
   'Build thy roads. Raise thy settlements. Claim thy fortune.',
   'This is thy island. This is thy conquest.',
 ];
+// When each line starts in assets/narration/proclamation.mp3, in seconds, and when the recording ends.
+export const NARRATION_AT = [0.3, 10.9, 17.05, 24.75, 30.2, 34, 37.5];
 export const DEFAULT_NAMES = ['Mudwick', 'Greta Turnip', 'Old Osric', 'Bellow Anne', 'Piers the Damp', 'Widow Crumb'];
 export const DEFAULT_ROOM = 'The Damp Assembly';
 
@@ -18,7 +20,7 @@ export const DEV = {
   roadBuilding: { name: 'Road Building', text: 'Build up to two roads for free.' },
   yearOfPlenty: { name: 'Year of Plenty', text: 'Take any two resources from the bank.' },
   monopoly: { name: 'Monopoly', text: 'Name a resource. Everyone else hands over all of theirs.' },
-  victoryPoint: { name: 'Victory Point', text: 'Worth one point. It stays secret until the game ends, and counts by itself.' },
+  victoryPoint: { name: 'Victory Point', text: 'Worth one point. Nobody sees it, and your VP count does not show it, until the game ends. It counts by itself.' },
 };
 export const AWARD = { longestRoad: 'Longest Road', largestArmy: 'Largest Army' };
 
@@ -65,7 +67,13 @@ export const LOG = {
   extortRefused: (e, n) => `${n(e.p)} tells ${n(e.to)} where to put the robber.`,
   extortDropped: (e, n) => `${n(e.p)} thinks better of extorting ${n(e.to)}.`,
   desertGift: (e, n) => `${n(e.p)} sends the robber to the desert and finds ${listRes(e.res)} there.`,
-  fortune: (e, n) => `${n(e.p)} draws a fortune: ${FORTUNE[e.card].name}. ${FORTUNE[e.card].text}`,
+  fortune: (e, n) => (!e.card || FORTUNE[e.card].keep ? `${n(e.p)} draws a fortune card and keeps it.` : `${n(e.p)} draws a fortune card. ${FORTUNE[e.card].text}`),
+  sorcerer: (e, n) => ({ no: `${n(e.p)} walks past the sorcerer.`, bad: `${n(e.p)} trusts the sorcerer. It was a bad spell.`, good: `${n(e.p)} trusts the sorcerer. Good call.` })[e.answer],
+  roadLost: (e, n) => `The earth swallows one of ${n(e.p)}'s roads.`,
+  townLost: (e, n) => (e.was === 'city' ? `The plague shrinks one of ${n(e.p)}'s cities to a settlement.` : `The plague empties one of ${n(e.p)}'s settlements.`),
+  drought: e => `Rinderpest. No ${RES_NAME[e.res]} for the next ${e.rolls} rolls.`,
+  droughtOver: e => `The ${RES_NAME[e.res]} are back on their feet.`,
+  blackmail: (e, n) => `${n(e.p)} knows what the robber has been up to, and blackmails ${n(e.from)}.`,
   take: (e, n) => `${n(e.p)} takes ${listRes(e.res)}.`,
   lose: (e, n) => `${n(e.p)} loses ${listRes(e.res)}.`,
   award: (e, n) => (e.p === null ? `Nobody holds the ${AWARD[e.award]} any more.` : `${n(e.p)} takes the ${AWARD[e.award]}${e.from === null ? '' : ` from ${n(e.from)}`}.`),

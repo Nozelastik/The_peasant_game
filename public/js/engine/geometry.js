@@ -39,11 +39,11 @@ function build() {
     if (e.hexes.length === 2) { hexes[e.hexes[0]].adj.push(e.hexes[1]); hexes[e.hexes[1]].adj.push(e.hexes[0]); }
   });
 
-  // The 30 coastal edges, walked clockwise. Nine harbours, 3-3-4 edges apart.
+  // The 30 coastal edges, walked clockwise.
   const coast = edges.map((e, i) => i).filter(i => edges[i].hexes.length === 1)
     .sort((a, b) => Math.atan2(edges[a].y, edges[a].x) - Math.atan2(edges[b].y, edges[b].x));
-  const portEdges = [];
-  for (let i = 1; portEdges.length < 9; i += portEdges.length % 3 === 0 ? 4 : 3) portEdges.push(coast[i]);
+  // Nine harbours, as [hex, side]. Sides run clockwise: 0 upper right, 1 right, 2 lower right, 3 lower left, 4 left, 5 upper left.
+  const portEdges = [[0, 5], [1, 0], [6, 0], [11, 1], [15, 2], [17, 2], [16, 3], [12, 4], [3, 4]].map(([h, side]) => hexes[h].edges[side]);
 
   return { hexes, vertices, edges, coast, portEdges };
 }

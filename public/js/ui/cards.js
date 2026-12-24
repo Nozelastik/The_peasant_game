@@ -12,13 +12,15 @@ export const artOf = k => (isDev(k) ? `dev-${k}` : k);
 // card('wood') | card('knight') | card(null, 'dev') for a face-down one
 export function card(face, back = 'resource') {
   if (!face) return h(`div.card.down.${back}`, img(`cards/back-${back}`));
-  if (face.startsWith('fortune-')) {        // your art if there is some, otherwise a blank card with the words printed on it
-    const f = FORTUNE[face.slice(8)], art = has(`cards/${face}`);
-    return h('div.card.fortune', { role: 'img', 'aria-label': f.name }, img(art ? `cards/${face}` : 'cards/fortune'), !art && h('div.words', h('b', f.name), h('span', f.text)));
+  if (face.startsWith('fortune-')) {        // a blank card with your picture in the window and the words below it
+    const { text } = FORTUNE[face.slice(8)], size = text.length > 175 ? 6.3 : text.length > 130 ? 7.2 : text.length > 90 ? 8.2 : 9.4;
+    return h('div.card.fortune', { role: 'img', 'aria-label': text }, img('cards/fortune'), has(`cards/${face}`) && h('img.window', { src: url(`cards/${face}`), alt: '', draggable: false }), h('div.words', h('span', { style: { fontSize: size + 'cqw' } }, text)));
   }
   const k = artOf(face);
   return h(`div.card.${k}`, { role: 'img', 'aria-label': isDev(face) ? DEV[face].name : face }, img(`cards/${k}`), has('cards/shine') && img('cards/shine'));
 }
+// A sheep somebody named after winning.
+export const namedSheep = name => { const c = card('sheep'); c.append(h('span.sheepname', name)); c.setAttribute('aria-label', `Sheep named ${name}`); return c; };
 // Little row of cards for popups, notices and costs.
 export const miniCards = res => h('span.minis', Object.entries(res).filter(([, n]) => n > 0).map(([r, n]) => h('span.mini', { title: `${n} ${r}` }, card(r), n > 1 && h('b', String(n)))));
 

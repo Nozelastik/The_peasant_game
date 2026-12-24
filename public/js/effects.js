@@ -12,7 +12,6 @@ import { sfx } from './ui/sound.js';
 import { sleep as rest, reduced, popup, h } from './ui/dom.js';
 import { card } from './ui/cards.js';
 import { AWARD, DEV, RES_NAME } from './flavour.js';
-import { FORTUNE } from './engine/fortune.js';
 
 const sleep = ms => rest(reduced() ? 40 : ms);      // no waiting for animations that do not play
 const each = (res, max, f) => { let i = 0; for (const [r, n] of Object.entries(res)) for (let k = 0; k < Math.min(n, max); k++) f(r, i++); return i; };
@@ -59,9 +58,19 @@ export const AFTER = {
   lose(e, t) { spend(t, e.p, e.res); t.toast(e.p === t.me ? 'You lose' : `${t.name(e.p)} loses`, miniCards(e.res), { toast: 1, bad: e.p === t.me }); },
   async fortune(e, t) {
     spend(t, e.p, { [e.paid]: 1 }); sfx('draw');
-    await fly({ from: t.fortunePile, to: t.centre, face: 'fortune-' + e.card, back: 'fortune', flip: true, ms: 850, size: 70, endSize: 210, spin: 14 });
-    await t.read(e.p === t.me ? 'Your fortune' : `${t.name(e.p)}'s fortune`, 'fortune-' + e.card);
+    if (!e.card) { t.toast(`${t.name(e.p)} draws a fortune card and keeps it.`); return fly({ from: t.fortunePile, to: t.place(e.p, 'dev'), back: 'fortune', ms: 750, size: 70, endSize: 32 }); }
+    await fly({ from: t.fortunePile, to: t.centre, face: 'fortune-' + e.card, back: 'fortune', flip: true, ms: 850, size: 70, endSize: 260, spin: 14 });
+    if (e.card === 'sorcerer' && e.p === t.me) return;                 // the table asks yes or no right away
+    await t.read(e.p === t.me ? 'Your fortune' : `${t.name(e.p)}'s fortune`, 'fortune-' + e.card, e.p === t.me);
   },
+  sorcerer(e, t) {
+    sfx(e.answer === 'good' ? 'award' : e.answer === 'bad' ? 'robber' : 'card');
+    if (e.p !== t.me || e.answer === 'no') t.toast({ no: `${e.p === t.me ? 'You walk' : t.name(e.p) + ' walks'} on by.`, bad: `${t.name(e.p)} trusted the sorcerer. It was a bad spell.`, good: `${t.name(e.p)} trusted the sorcerer. Good call.` }[e.answer]);
+  },
+  roadLost(e, t) { sfx('robber'); t.toast(e.p === t.me ? 'The earth swallows your road.' : `${t.name(e.p)} loses a road.`); },
+  townLost(e, t) { sfx('robber'); t.toast(`The plague takes ${e.was === 'city' ? 'the walls of a city' : 'a settlement'} from ${e.p === t.me ? 'you' : t.name(e.p)}.`); },
+  droughtOver(e, t) { t.toast(`The ${RES_NAME[e.res]} are back.`); },
+  blackmail(e, t) { sfx('award'); t.banner(`${t.name(e.p)} blackmails ${t.name(e.from)}`, e.p); fly({ from: t.place(e.p, 'dev'), to: t.centre, face: 'fortune-affair', back: 'fortune', flip: true, ms: 600, size: 60, endSize: 200 }); return sleep(900); },
   noSteal(e, t) { if (e.p === t.me) t.toast('Nobody there to rob.'); },
   steal(e, t) {
     sfx('steal');

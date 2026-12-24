@@ -5,7 +5,7 @@
 export const RESOURCES = ['wood', 'brick', 'sheep', 'wheat', 'ore'];
 export const DEV_TYPES = ['knight', 'roadBuilding', 'yearOfPlenty', 'monopoly', 'victoryPoint'];
 export const MAX_PLAYERS = 4;      // the 5-6 player bank and deck sizes below are kept for later
-export const COLOURS = ['red', 'blue', 'ochre', 'green', 'white', 'purple'];
+export const COLOURS = ['red', 'blue', 'ochre', 'white', 'green', 'purple'];
 
 export const COSTS = {
   road: { wood: 1, brick: 1 },
@@ -23,26 +23,37 @@ const HOUSE = {
   roadAmendment: true,    // after placement, each player may move one road
   extortion: true,        // sell your mercy before moving the robber
   desertGift: true,       // robber sent to the desert: take a resource instead of stealing
-  suburbs: true,          // you may settle right next to your own cities
+  suburbs: true,          // you may settle right next to your own cities, unless two of them touch
   fortune: true,          // the fortune deck, see fortune.js
+  fortunePerTurn: 2,
 };
 
+// The first-game setup of the 2025 French edition: land, numbers, harbours, and where each colour starts.
 const TERRAIN = [
-  'wood', 'sheep', 'wheat',
-  'brick', 'wood', 'ore', 'sheep',
-  'wood', 'wheat', 'brick', 'desert', 'ore',
-  'sheep', 'wheat', 'wood', 'ore',
-  'sheep', 'wheat', 'brick',
+  'desert', 'wheat', 'sheep',
+  'brick', 'sheep', 'wood', 'ore',
+  'wood', 'wheat', 'brick', 'wood', 'sheep',
+  'wheat', 'brick', 'ore', 'wood',
+  'ore', 'wheat', 'sheep',
 ];
-const NUMBERS = [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11];
+const NUMBERS = [8, 11, 6, 3, 4, 9, 10, 5, 12, 11, 5, 2, 9, 4, 8, 6, 3, 10];
+// Every starting settlement sits on the top corner of a hex: [hex, road direction].
+// The first of each pair pays the starting resources.
+const START = {
+  red: [[5, 'left'], [16, 'left']],
+  blue: [[17, 'left'], [15, 'left']],
+  ochre: [[8, 'left'], [10, 'up']],
+  white: [[13, 'left'], [18, 'left']],      // sits out when fewer than four play
+};
 
 const PEASANT = {
   name: 'Peasant',
-  blurb: 'The charted island. Same map every time.',
+  blurb: 'The beginner setup. Map, settlements and roads are laid out for you, and colours are drawn at random.',
   terrain: TERRAIN,           // row by row, 3-4-5-4-3
   numbers: NUMBERS,           // handed out in the same order, skipping desert
   shuffleBoard: false,
-  ports: ['any', 'wheat', 'ore', 'any', 'sheep', 'any', 'any', 'brick', 'wood'],
+  start: START,               // null: players choose their own spots
+  ports: ['any', 'sheep', 'any', 'any', 'brick', 'wood', 'any', 'wheat', 'ore'],   // clockwise from the top left
   limits: { road: 15, settlement: 5, city: 4 },
   victoryPoints: 12,
   house: HOUSE,
@@ -64,5 +75,6 @@ export const MODES = {
     name: 'Knight',
     blurb: 'For experts. Land, numbers and harbours are shuffled every game.',
     shuffleBoard: true,
+    start: null,
   },
 };

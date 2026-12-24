@@ -4,13 +4,16 @@ import { mustAct } from '../engine/auto.js';
 import { store } from '../ui/dom.js';
 const KEY = 'tpg.local';
 
-export const savedLocal = () => { const s = store.get(KEY); return s?.state?.v === 2 && s.state.phase !== 'over' ? s : null; };
+export const savedLocal = () => { const s = store.get(KEY); return s?.state?.v === 3 && s.state.phase !== 'over' ? s : null; };
+
+// Sheep named by winners on this device.
+export const localFlock = () => store.get('tpg.flock') || [];
 
 export class LocalGame {
   constructor({ setup, saved }) {
     this.kind = 'local';
     this.setup = setup || saved.setup;
-    this.state = saved?.state || createGame(this.setup);
+    this.state = saved?.state || createGame({ ...this.setup, flock: localFlock().map(x => x.name) });
     this.viewer = mustAct(this.state)[0] ?? this.state.winner ?? 0;
     this.save();
   }
@@ -24,6 +27,13 @@ export class LocalGame {
     this.onupdate({ view: viewFor(this.state, this.viewer), events: out.events.map(e => redact(e, this.viewer)) });
     const next = mustAct(this.state)[0];
     if (next !== undefined && next !== this.viewer) { this.viewer = next; this.onupdate({ view: viewFor(this.state, next), events: [], handover: this.secret() }); }
+  }
+  get flock() { return Promise.resolve(localFlock()); }
+  nameSheep(name) {
+    const flock = localFlock();
+    if (flock.some(x => x.name.toLowerCase() === name.toLowerCase())) return this.onerror('There is already a sheep with that name.');
+    store.set('tpg.flock', [...flock, { name, by: this.state.players[this.state.winner].name }]); this.sheepNamed = name;
+    return true;
   }
   restart() { return new LocalGame({ setup: this.setup }); }
   leave() { /* the save stays, so it can be resumed */ }

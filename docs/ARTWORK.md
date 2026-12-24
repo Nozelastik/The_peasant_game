@@ -23,17 +23,19 @@ The number sits in the middle, so keep the centre calm. The board is tilted, so 
 |---|---|
 | `wood` `brick` `sheep` `wheat` `ore` | Resource fronts |
 | `dev-knight` `dev-roadBuilding` `dev-yearOfPlenty` `dev-monopoly` `dev-victoryPoint` | Development fronts |
-| `fortune-turnip` `fortune-clerk` `fortune-harvest` `fortune-rats` `fortune-tipoff` `fortune-crew` | Fortune fronts. The names follow the keys in `public/js/engine/fortune.js`. Until a card has art, the game prints its name and text on a blank front (`fortune`) |
+| `fortune-ugly` `fortune-sewers` `fortune-affair` `fortune-earthquake` `fortune-silos` `fortune-king` `fortune-riot` `fortune-daughter` `fortune-rocks` `fortune-rinderpest` `fortune-plague` `fortune-elNino` `fortune-sorcerer` `fortune-tipoff` `fortune-workers` `fortune-rats` | **Only the picture for the window at the top**, 500 × 360 px. The game prints the text underneath |
+| `fortune` | The blank fortune card itself, if you want another frame |
 | `back-resource` `back-dev` `back-fortune` | The backs |
 | `shine` | Optional transparent layer over every front: foil, dirt, stains |
 
-Draw the title into the picture: the game does not print one. To style one card, use its CSS class, for example `.card.dev-knight { box-shadow: 0 0 12px gold; }`.
+On resource and development cards, draw the title into the picture: the game does not print one there. To style one card, use its CSS class, for example `.card.dev-knight { box-shadow: 0 0 12px gold; }`.
 
 ## Pieces: `public/assets/pieces/`
 
 | File | |
 |---|---|
-| `settlement` `city` `road` `robber` | One picture for everybody. Settlement is square, city 120 × 130, robber 90 × 130, road is a flat horizontal strip 160 × 34 |
+| `settlement` `city` `road` `robber` | One picture for everybody. Settlement is square, city 156 × 136, robber 90 × 130, road is a flat horizontal strip 160 × 34 |
+| `road-top` | The road seen from above only, for roads pointing straight at you. Same size as `road` |
 | `settlement-red`, `city-blue`, `road-green`, … | One per player colour: `red` `blue` `ochre` `green` `white` `purple` |
 
 An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted automatically. A `.png` cannot, so make all six colours or players will look alike.
@@ -56,7 +58,7 @@ An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted 
 
 `dice` `card` `draw` `build` `coin` `robber` `steal` `turn` `offer` `award` `bad` `victory`. Missing ones are synthesised.
 
-Recorded narration: `public/assets/narration/line-1` to `line-6` replaces the browser's voice.
+The proclamation is `public/assets/narration/proclamation.mp3`. If you record it again, adjust the start of each line in `NARRATION_AT`, at the top of `public/js/flavour.js`.
 
 Music is in `public/audio/`: `intro-music.mp3`, `angry-mob.mp3`, `Game-music.mp3`. Overwrite the file to change it. Cloudflare's limit is 25 MiB per file.
 

@@ -31,7 +31,7 @@ class Client {
   close() { this.ws.close(); }
 }
 const until = async (f, what = 'condition') => { for (let i = 0; i < 400; i++) { const v = f(); if (v) return v; await wait(15); } throw new Error('timed out: ' + what); };
-async function table(n, mode = 'peasant') {
+async function table(n, mode = 'knight') {
   const first = await post('/api/rooms', { name: 'P0', roomName: 'Test', mode, max: n });
   const seats = [first]; for (let i = 1; i < n; i++) seats.push(await post(`/api/rooms/${first.code}/join`, { name: 'P' + i }));
   const cs = []; for (const s of seats) cs.push(await new Client(s).connect());
@@ -76,10 +76,14 @@ test('a full 4-player online game: everyone in sync, cheating refused, nothing l
     assert.ok(!JSON.stringify(view).includes(cs[(i + 1) % 4].seat.token));
   }));
   await until(() => cs[0].room.status === 'over');
+  const champ = cs[cs[0].view.winner], loser = cs[(cs[0].view.winner + 1) % 4], sheep = 'Baaarbara' + Date.now() % 1000;
+  loser.errors = []; loser.send({ type: 'nameSheep', name: 'x' }); await until(() => loser.errors.length); assert.match(loser.errors[0], /winner/);
+  champ.send({ type: 'nameSheep', name: sheep }); await until(() => cs[0].room.sheepNamed === sheep, 'sheep named');
+  assert.ok((await (await fetch(BASE + '/api/flock')).json()).flock.some(x => x.name === sheep));
   const host = cs.find(c => c.you === c.room.host); host.send({ type: 'toLobby' }); await until(() => cs.every(c => c.room.status === 'lobby'), 'rematch');
   cs.forEach(c => c.close());
 });
-test('rooms are capped at four, knight mode runs', async () => { const cs = await begin(await table(4, 'knight')); assert.equal(cs[0].room.max, 4); assert.equal((await post('/api/rooms', { name: 'x', max: 6 })).error, undefined); await play(cs, seeded(6), v => v.turnNo > 8); assert.equal(cs[3].view.players.length, 4); cs.forEach(c => c.close()); });
+test('rooms are capped at four, beginner setup draws colours', async () => { const cs = await begin(await table(4, 'peasant')); assert.deepEqual(cs[0].room.players.map(p => p.colour), cs[0].view.players.map(p => p.colour)); assert.equal(cs[0].room.max, 4); assert.equal((await post('/api/rooms', { name: 'x', max: 6 })).error, undefined); await play(cs, seeded(6), v => v.turnNo > 8); assert.equal(cs[3].view.players.length, 4); cs.forEach(c => c.close()); });
 test('disconnect, reconnect with the same hand, survive a server restart, reclaim by name', async () => {
   const cs = await begin(await table(3)), rng = seeded(8);
   await play(cs, rng, v => v.phase === 'main' && v.turnNo > 6);

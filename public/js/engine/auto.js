@@ -2,7 +2,7 @@
 // connection cannot freeze everyone's evening. It never builds or trades.
 import { RESOURCES } from './config.js';
 import { GEO } from './geometry.js';
-import { legalSettlements, legalRoads, robberVictims, robberSpots, shuffle } from './rules.js';
+import { legalSettlements, legalRoads, robberVictims, robberSpots, plagueSpots, shuffle } from './rules.js';
 
 const pips = n => (n ? 6 - Math.abs(7 - n) : 0);
 export const cornerValue = (s, v) => GEO.vertices[v].hexes.reduce((t, h) => t + pips(s.hexes[h].number), 0);
@@ -26,6 +26,10 @@ export function autoAction(s, p, rng) {
     }
     case 'steal': return { type: 'steal', from: robberVictims(s, p)[0], card: 0 };
     case 'desertGift': return { type: 'desertGift', res: shuffle(RESOURCES.filter(r => s.bank[r] > 0), rng)[0] };
+    case 'pick': { const all = shuffle(RESOURCES.flatMap(r => Array(Math.min(s.picks, s.bank[r])).fill(r)), rng).slice(0, s.picks); return { type: 'pickRes', res: Object.fromEntries(RESOURCES.map(r => [r, all.filter(x => x === r).length])) }; }
+    case 'loseRoad': return { type: 'loseRoad', at: shuffle(Object.keys(s.roads).map(Number).filter(e => s.roads[e] === p), rng)[0] };
+    case 'loseTown': return { type: 'loseTown', at: plagueSpots(s, p).sort((a, b) => cornerValue(s, a) - cornerValue(s, b))[0] };
+    case 'sorcerer': return { type: 'sorcerer', trust: false };
     case 'amend': return { type: 'keepRoads' };
     case 'freeRoads': return { type: 'finishRoads' };
     default: return { type: 'endTurn' };

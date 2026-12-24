@@ -18,6 +18,7 @@ const makeCode = () => Array.from({ length: 6 }, () => CODE_CHARS[Math.floor(sec
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/flock') return json({ flock: await env.FLOCK.getByName('all').list() });
     if (url.pathname === '/api/health') return json({ ok: true });
     const post = request.method === 'POST';
     let body = {};
@@ -41,6 +42,17 @@ export default {
     return json({ error: 'Not found.' }, 404);
   },
 };
+
+// Every sheep ever named on this site, newest last.
+export class Flock extends DurableObject {
+  async list() { return (await this.ctx.storage.get('flock')) || []; }
+  async add(name, by) {
+    const flock = await this.list();
+    if (flock.some(x => x.name.toLowerCase() === name.toLowerCase())) return false;
+    await this.ctx.storage.put('flock', [...flock, { name, by }].slice(-200));
+    return true;
+  }
+}
 
 export class Room extends DurableObject {
   constructor(ctx, env) {
@@ -136,11 +148,11 @@ export class Room extends DurableObject {
   online(id, except) { return this.sockets(except).some(w => w.deserializeAttachment()?.id === id); }
   send(ws, msg) { try { ws.send(JSON.stringify(msg)); } catch { /* closing */ } }
   sendRoom(notice, except) {
-    const { code, roomName, mode, max, status, host, players } = this.data;
+    const { code, roomName, mode, max, status, host, players, sheepNamed } = this.data;
     const list = players.map(p => ({ id: p.id, name: p.name, colour: p.colour, ready: p.ready, left: p.left, online: this.online(p.id, except), gone: p.gone }));
     for (const ws of this.sockets(except)) {
       const id = ws.deserializeAttachment()?.id;
-      if (id) this.send(ws, { type: 'room', room: { code, roomName, mode, max, status, host, players: list }, you: id, now: Date.now(), notice });
+      if (id) this.send(ws, { type: 'room', room: { code, roomName, mode, max, status, host, sheepNamed, players: list }, you: id, now: Date.now(), notice });
     }
   }
   sendGame(ws, p, events) {
@@ -183,7 +195,7 @@ const hostOnly = (room, me) => { if (room.data.host !== me.id) throw new RuleErr
 const MESSAGES = {
   async ready(me, m) { me.ready = !!m.ready; await this.save(); this.sendRoom(); },
   async colour(me, m) {
-    if (this.data.status !== 'lobby' || !COLOURS.includes(m.colour)) return;
+    if (this.data.status !== 'lobby' || MODES[this.data.mode].start || !COLOURS.includes(m.colour)) return;
     if (this.data.players.some(p => p !== me && p.colour === m.colour)) throw new RuleError('That colour is taken.');
     me.colour = m.colour; await this.save(); this.sendRoom();
   },
@@ -194,7 +206,10 @@ const MESSAGES = {
     if (d.players.length < 2) throw new RuleError('You need at least two peasants.');
     if (d.players.some(p => !p.ready)) throw new RuleError('Not everyone is ready.');
     d.players = shuffle(d.players, secureRandom);          // draw lots for turn order
-    d.game = createGame({ mode: d.mode, players: d.players.map(p => ({ name: p.name, colour: p.colour })) });
+    const flock = (await this.env.FLOCK.getByName('all').list()).map(x => x.name);
+    d.game = createGame({ mode: d.mode, players: d.players.map(p => ({ name: p.name, colour: p.colour })), flock });
+    d.players.forEach((p, i) => { p.colour = d.game.players[i].colour; });      // the beginner setup draws colours at random
+    d.sheepNamed = null;
     d.status = 'playing';
     this.sendRoom();
     await this.commit([{ t: 'start' }]);
@@ -222,6 +237,14 @@ const MESSAGES = {
     d.players = d.players.filter(p => !p.left); d.players.forEach(p => { p.ready = false; });
     d.status = 'lobby'; d.game = null;
     await this.save(); this.sendRoom(`${me.name} called everyone back to the lobby.`);
+  },
+  async nameSheep(me, m) {                                   // the winner's privilege, once per game
+    const d = this.data, name = text(m.name, 14);
+    if (d.status !== 'over' || d.players.indexOf(me) !== d.game.winner) throw new RuleError('Only the winner names a sheep.');
+    if (d.sheepNamed) throw new RuleError(`You already named ${d.sheepNamed}.`);
+    if (!name) throw new RuleError('A sheep needs a name.');
+    if (!(await this.env.FLOCK.getByName('all').add(name, me.name))) throw new RuleError('There is already a sheep with that name.');
+    d.sheepNamed = name; await this.save(); this.sendRoom(`${me.name} names a sheep: ${name}.`);
   },
   async leave(me) {
     const d = this.data;

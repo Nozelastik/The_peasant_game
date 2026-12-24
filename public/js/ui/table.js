@@ -3,9 +3,10 @@
 import { RESOURCES, COSTS, MODES, FORTUNE_COST } from '../engine/config.js';
 import * as R from '../engine/rules.js';
 import { GEO } from '../engine/geometry.js';
+import { FORTUNE, SORCERER } from '../engine/fortune.js';
 import { h, fill, $, popup, closePopup, popupKey, toast, complain, sleep, reduced } from './dom.js';
 import { url, pieceIcon, paint } from './assets.js';
-import { card, miniCards, fly } from './cards.js';
+import { card, miniCards, namedSheep, fly } from './cards.js';
 import { createBoard } from './board.js';
 import { createDice } from './dice.js';
 import { sfx, soundOn, setSound } from './sound.js';
@@ -24,12 +25,12 @@ export function mountTable(app, game, { exit }) {
     others: h('section.others', { 'aria-label': 'Other peasants' }), mine: h('section.mine', { 'aria-label': 'Your raft' }), boardHost: h('div.board-host'),
     ribbon: h('div.ribbon', { role: 'status', 'aria-live': 'polite' }), banner: h('div.banner', { 'aria-hidden': 'true' }), confirm: h('div.confirm', { hidden: true }), offers: h('div.offers'), hold: h('div.hold', { 'aria-hidden': 'true' }),
     total: h('output.total', { 'aria-label': 'Dice total' }), roll: h('button.primary.roll', { type: 'button', onclick: () => act({ type: 'roll' }) }, 'Roll the dice'),
-    pile: h('div.pile', { role: 'img' }), bank: h('div.pile.bankpile', { role: 'img' }), fortune: h('div.pile', { role: 'img' }), actions: h('div.actions'), log: h('ol.log', { 'aria-label': 'What happened', tabindex: 0 }), link: h('div.linkdown', { hidden: true }, 'Connection lost. Getting back in…'),
+    pile: h('div.pile', { role: 'img' }), bank: h('div.pile.bankpile', { role: 'img' }), fortune: h('div.pile', { role: 'img' }), actions: h('div.actions'), drought: h('div.drought', { hidden: true }), link: h('div.linkdown', { hidden: true }, 'Connection lost. Getting back in…'),
   };
   const dice = createDice();
   const root = h('div.table', el.others,
-    h('section.middle', el.ribbon, el.boardHost, el.banner, el.confirm, el.offers, el.link),
-    h('aside.side', { 'aria-label': 'Dice and actions' }, h('div.tray', dice.el, el.total), el.roll, h('div.piles', el.pile, el.fortune, el.bank), el.actions, el.log,
+    h('section.middle', el.ribbon, el.boardHost, el.banner, el.confirm, el.drought, el.offers, el.link),
+    h('aside.side', { 'aria-label': 'Dice and actions' }, h('div.tray', dice.el, el.total), el.roll, h('div.piles', el.pile, el.fortune, el.bank), el.actions,
       h('div.sidefoot', h('button.plain', { type: 'button', onclick: menu }, 'Menu'), h('button.plain.soundbtn', { type: 'button', onclick: () => setSound(!soundOn()) }))),
     el.mine, el.hold);
   app.replaceChildren(root);
@@ -51,8 +52,8 @@ export function mountTable(app, game, { exit }) {
     get me() { return view.me; }, get board() { return board; }, dice, name: plain, place, toast, bank: el.bank, pile: el.pile, fortunePile: el.fortune,
     get quietTurns() { return game.kind === 'local' && game.setup.hideHands; },
     get centre() { const r = el.boardHost.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * 0.46 }; },
-    // Everyone reads a fortune. The game waits until it is closed, or 6 seconds.
-    read: (title, face) => new Promise(done => { const timer = setTimeout(() => closePopup(), 6000); popup({ title, kind: 'reveal', body: card(face), actions: [{ label: 'So be it', primary: true }], onclose: () => { clearTimeout(timer); done(); } }); }),
+    // Everyone reads a fortune. Whoever drew it closes it; for the others it also closes by itself.
+    read: (title, face, mine) => new Promise(done => { const timer = mine ? 0 : setTimeout(() => closePopup(), 5000 + FORTUNE[face.slice(8)].text.length * 35); popup({ title, kind: 'reveal.fortune-read', body: card(face), actions: [{ label: 'So be it', primary: true }], onclose: () => { clearTimeout(timer); done(); } }); }),
     hexPoint: i => board.pointOf('hex', i),
     showTotal(d) { el.total.textContent = d[0] + d[1]; el.total.classList.toggle('seven', d[0] + d[1] === 7); el.total.animate([{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 260, easing: 'ease-out' }); },
     banner(text, p) {
@@ -87,7 +88,6 @@ export function mountTable(app, game, { exit }) {
     view = u.view; waiting = false; mode = null; picked = null;
     if (popupKey()?.startsWith('turn')) { const [, k] = popupKey().split(':'); if (k !== `${view.turnNo}.${view.phase}`) closePopup(); }
     renderPanels(prev && !rushed ? prev : null);
-    writeLog(u);
     renderControls();
     board.render(view, rushed || u.first);
     if (!rushed) for (const e of u.events) await AFTER[e.t]?.(e, t);
@@ -101,10 +101,10 @@ export function mountTable(app, game, { exit }) {
   function act(action, as) { if (waiting) return; waiting = game.kind === 'online'; game.act(action, as); if (view) renderControls(); }
 
   /* ---------- rafts ---------- */
-  const fan = (n, back, max = 9) => h('div.fan', { style: { '--n': Math.min(n, max) } }, Array.from({ length: Math.min(n, max) }, (_, i) => h('div.slot', { style: { '--i': i } }, card(null, back))), n ? h('b.count', String(n)) : h('div.slot.none', { style: { '--i': 0 } }));
+  const fan = (n, back, max) => h('div.fan', { style: { '--n': Math.min(n, max) } }, Array.from({ length: Math.min(n, max) }, (_, i) => h('div.slot', { style: { '--i': i } }, card(null, back))), n ? h('b.count', String(n)) : h('div.slot.none', { style: { '--i': 0 } }));
   const pieces = p => h('div.stock', ['road', 'settlement', 'city'].map(k => { const i = h('span.piece', { title: `${p.left[k]} ${k === 'city' ? 'cities' : k + 's'} left to build`, style: paint(p.colour) }); i.innerHTML = pieceIcon(k, p.colour, k === 'road' ? 32 : 24, k === 'road' ? 9 : 24); i.append(h('b', String(p.left[k]))); return i; }));
   const awards = i => [['longestRoad', 'len', 'Road'], ['largestArmy', 'n', 'Army']].filter(([k]) => view[k].p === i).map(([k, n, short]) => h('span.award', { title: `${AWARD[k]}, worth 2 points` }, `${i === view.me ? AWARD[k] : short} ${view[k][n]}`));
-  const vp = (p, i) => h('div.vp', { title: 'Victory points' }, h('b', String(p.points + (i === view.me && view.phase !== 'over' ? p.hiddenPoints : 0))), h('small', 'VP'));
+  const vp = (p, i) => h('div.vp' + (['ochre', 'white'].includes(p.colour) ? '.pale' : ''), { title: 'Victory points everyone can see' }, h('b', String(p.points)), h('small', 'VP'));
   const played = p => h('div.played', { 'data-zone': 'played' }, Object.entries(p.played.reduce((a, c) => ({ ...a, [c]: (a[c] || 0) + 1 }), {})).map(([c, n]) => h('span.mini.big', { title: `${DEV[c].name}, played ${n} time${n > 1 ? 's' : ''}` }, card(c), n > 1 && h('b', String(n)))));
 
   function renderPanels(prev) {
@@ -121,7 +121,7 @@ export function mountTable(app, game, { exit }) {
     const p = view.players[i], seat = game.room?.players[i], away = seat && (!seat.online || seat.left);
     return h('article.raft' + (acting().includes(i) ? '.active' : '') + (away ? '.away' : ''), { 'data-player': i, style: paint(p.colour) },
       h('header', h('img.face', { src: url(`players/${p.colour}`), alt: '' }), h('h3', p.name), vp(p, i)),
-      h('div.hold-cards', h('div', { 'data-zone': 'res', title: `${p.resCount} resource cards` }, fan(p.resCount, 'resource')), h('div', { 'data-zone': 'dev', title: `${p.devCount} development cards` }, fan(p.devCount, 'dev', 5)), played(p)),
+      h('div.hold-cards', h('div', { 'data-zone': 'res', title: `${p.resCount} resource cards` }, fan(p.resCount, 'resource', p.keptCount && p.played.length ? 3 : p.keptCount || p.played.length ? 6 : 9)), h('div', { 'data-zone': 'dev', title: `${p.devCount} development cards` }, fan(p.devCount, 'dev', p.keptCount ? 2 : 4)), p.keptCount > 0 && h('div', { title: 'Kept fortune card' }, fan(p.keptCount, 'fortune', 3)), played(p)),
       h('div.stockrow', pieces(p), h('div.awards', awards(i))), away && awayNote(i, seat));
   }
   function awayNote(i, seat) {
@@ -137,12 +137,14 @@ export function mountTable(app, game, { exit }) {
     const p = view.players[view.me], old = prev?.players[view.me];
     const stacks = RESOURCES.filter(r => p.res[r]).map(r => {
       const n = p.res[r], vis = Math.min(n, 7), fresh = old ? Math.min(vis, Math.max(0, n - old.res[r])) : 0;
-      return h('div.stack', { 'data-stack': r, style: { '--n': vis }, title: `${n} ${RES_NAME[r]}` }, Array.from({ length: vis }, (_, i) => h('div.slot' + (i >= vis - fresh ? '.arriving' : ''), { style: { '--i': i } }, card(r))), h('b.count', String(n)));
+      return h('div.stack', { 'data-stack': r, style: { '--n': vis }, title: `${n} ${RES_NAME[r]}` }, Array.from({ length: vis }, (_, i) => h('div.slot' + (i >= vis - fresh ? '.arriving' : ''), { style: { '--i': i } }, r === 'sheep' && view.mySheep[vis - 1 - i] ? namedSheep(view.mySheep[vis - 1 - i]) : card(r))), h('b.count', String(n)));
     });
+    if (p.res.sheep && view.mySheep.length) stacks[RESOURCES.filter(r => p.res[r]).indexOf('sheep')].title += ': ' + view.mySheep.join(', ');
     const devs = [...p.dev].map((d, i, all) => {
       const ok = R.canPlayDev(view, d) && view.turn === view.me, fresh = old && i >= old.dev.length && all.length > old.dev.length;
       return h('button.slot.devcard' + (fresh ? '.arriving' : '') + (ok ? '.ready' : ''), { type: 'button', style: { '--i': i }, onclick: () => showDev(d), 'aria-label': `${DEV[d.type].name}. ${ok ? 'Can be played now.' : ''}` }, card(d.type));
     });
+    for (let i = 0; i < p.keptCount; i++) devs.push(h('button.slot.devcard' + (R.canBlackmail(view, view.me) ? '.ready' : ''), { type: 'button', style: { '--i': devs.length }, onclick: showKept, 'aria-label': 'Kept fortune card' }, card('fortune-affair')));
     el.mine.replaceChildren(h('article.raft.own' + (acting().includes(view.me) ? '.active' : ''), { 'data-player': view.me, style: paint(p.colour) },
       h('div.ident', h('header', h('img.face', { src: url(`players/${p.colour}`), alt: '' }), h('h3', p.name), vp(p, view.me)), pieces(p), h('div.awards', awards(view.me))),
       h('div.hand', { 'data-zone': 'res' }, stacks.length ? stacks : h('p.empty', 'No resources. The land may yet provide.')),
@@ -161,15 +163,6 @@ export function mountTable(app, game, { exit }) {
   }
   const refresh = () => { renderPanels(null); renderControls(); };
 
-  /* ---------- log ---------- */
-  function writeLog(u) {
-    const src = u.first ? [...view.log, ...u.events.filter(e => e.t === 'start')] : u.events;
-    if (u.first) el.log.replaceChildren();
-    for (const e of src) { const f = LOG[e.t]; if (!f) continue; const li = h('li', f(e, plain0)); if (e.t === 'turn') li.className = 'newturn'; el.log.prepend(li); }
-    while (el.log.children.length > 80) el.log.lastChild.remove();
-  }
-  const plain0 = i => view.players[i].name;
-
   /* ---------- actions and hints ---------- */
   const myTurn = () => view.turn === view.me && view.phase !== 'over';
   const why = what => {          // the reason you cannot, or null if you can
@@ -179,6 +172,8 @@ export function mountTable(app, game, { exit }) {
     if (view.phase === 'roll') return 'Roll the dice first.';
     if (view.phase !== 'main') return 'Finish what you are doing first.';
     if (what === 'end') return null;
+    const most = MODES[view.mode].house.fortunePerTurn;
+    if (what === 'fortune' && view.fortunesDrawn >= most) return `You already drew ${most} fortune cards this turn.`;
     if (what === 'fortune') return FORTUNE_COST.some(r => p.res[r]) ? null : `You need 1 ${FORTUNE_COST.map(r => RES_NAME[r]).join(' or 1 ')}.`;
     if (what === 'trade') return p.resCount ? null : 'You have nothing to trade.';
     if (what === 'dev') { if (!view.deckCount) return 'The card pile is empty.'; }
@@ -207,6 +202,8 @@ export function mountTable(app, game, { exit }) {
     el.ribbon.style.setProperty('--c', view.phase === 'over' ? '#6d1f1b' : paint(view.players[who].colour)['--c']);
     el.ribbon.classList.toggle('mineturn', myTurn());
     fill(el.ribbon, h('i.flag'), h('span', msg), extra);
+    el.drought.hidden = !view.drought;
+    if (view.drought) el.drought.textContent = `Rinderpest: no ${RES_NAME[view.drought.res]} for ${view.drought.rolls} more roll${view.drought.rolls > 1 ? 's' : ''}`;
     renderSpots(); renderOffers();
   }
   function hint() {
@@ -214,13 +211,14 @@ export function mountTable(app, game, { exit }) {
     const cancelBtn = h('button.link', { type: 'button', onclick: cancel }, 'Cancel');
     if (view.phase === 'over') return [`${view.players[view.winner].name} has won.`, h('button.link', { type: 'button', onclick: victory }, 'Show the result')];
     if (view.phase === 'discard') { const n = view.discards[view.me]; return n ? [`Discard ${n} cards.`] : [`Waiting for ${Object.keys(view.discards).map(i => view.players[i].name).join(' and ')} to discard.`]; }
-    if (!me) return [{ setupSettlement: `${who} is choosing where to settle.`, setupRoad: `${who} is laying a first road.`, roll: view.dice ? `${who} rolls again.` : `${who} is about to roll.`, robber: `${who} is moving the robber.`, steal: `${who} is choosing a card to steal.`, desertGift: `${who} is searching the desert.`, amend: `${who} may move a road.`, freeRoads: `${who} is building free roads.` }[view.phase] || `${who} is scheming.`];
+    if (!me) return [{ setupSettlement: `${who} is choosing where to settle.`, setupRoad: `${who} is laying a first road.`, roll: view.dice ? `${who} rolls again.` : `${who} is about to roll.`, robber: `${who} is moving the robber.`, steal: `${who} is choosing a card to steal.`, desertGift: `${who} is searching the desert.`, amend: `${who} may move a road.`, freeRoads: `${who} is building free roads.`, pick: `${who} is choosing resources.`, loseRoad: `${who} is losing a road.`, loseTown: `${who} is counting the dead.`, sorcerer: `${who} is eyeing a sorcerer.` }[view.phase] || `${who} is scheming.`];
     if (mode && !mode.forced) return [mode.what === 'city' ? 'Choose a settlement to upgrade.' : `Choose where to build a ${mode.what}.`, cancelBtn];
     const second = view.setupStep >= view.players.length;
     return {
       setupSettlement: [cap(`${you}place your ${second ? 'second settlement. It pays out at once' : 'first settlement'}.`)], setupRoad: [cap(`${you}lay a road beside it.`)], roll: [cap(`${you}roll ${view.dice ? 'again' : 'the dice'}.`)],
-      amend: [picked === null && mode?.from === undefined ? cap(`${you}you may move one of your roads.`) : 'Now choose where it goes.', mode?.from === undefined ? h('button.link', { type: 'button', onclick: () => act({ type: 'keepRoads' }) }, 'Keep my roads') : h('button.link', { type: 'button', onclick: () => { mode = null; picked = null; renderControls(); } }, 'Pick another road')],
-      desertGift: [cap(`${you}take a resource from the desert.`)],
+      amend: [picked === null && mode?.from === undefined ? cap(`${you}you may move one of your roads.`) : 'Now choose where it goes.', mode?.from === undefined ? h('button.primary.skip', { type: 'button', onclick: () => act({ type: 'keepRoads' }) }, 'Skip, they are fine') : h('button.link', { type: 'button', onclick: () => { mode = null; picked = null; renderControls(); } }, 'Pick another road')],
+      desertGift: [cap(`${you}take a resource from the desert.`)], pick: [cap(`${you}take ${view.picks} resources.`)], sorcerer: [cap(`${you}trust him or not?`)],
+      loseRoad: [cap(`${you}choose the road you lose.`)], loseTown: [cap(`${you}choose what the plague takes.`)],
       robber: [cap(`${you}move the robber.`), R.extortTargets(view).length > 0 && h('button.link', { type: 'button', onclick: extortPopup }, 'Extort someone first')], steal: [cap(`${you}pick a card to steal.`)],
       freeRoads: [`Place a free road (${view.freeRoads} left).`, h('button.link', { type: 'button', onclick: () => act({ type: 'finishRoads' }) }, 'Stop building')], main: [cap(`${you}build, trade or end your turn.`)],
     }[view.phase];
@@ -231,7 +229,9 @@ export function mountTable(app, game, { exit }) {
     if (!myTurn()) return null;
     const spots = (what, kind = what) => ({ forced: true, what, ids: kind === 'hex' ? R.robberSpots(view) : R.legalSpots(view, view.me, what) });
     return { setupSettlement: () => spots('settlement'), setupRoad: () => spots('road'), freeRoads: () => spots('road'), robber: () => spots('hex', 'hex'),
-      amend: () => ({ forced: true, what: 'road', amend: true, ids: Object.keys(view.roads).map(Number).filter(e => view.roads[e] === view.me && R.amendSpots(view, view.me, e).length) }) }[view.phase]?.() || null;
+      amend: () => ({ forced: true, what: 'road', amend: true, ids: Object.keys(view.roads).map(Number).filter(e => view.roads[e] === view.me && R.amendSpots(view, view.me, e).length) }),
+      loseRoad: () => ({ forced: true, what: 'road', lose: true, ids: Object.keys(view.roads).map(Number).filter(e => view.roads[e] === view.me) }),
+      loseTown: () => ({ forced: true, what: 'city', lose: true, ids: R.plagueSpots(view, view.me) }) }[view.phase]?.() || null;
   }
   function toggle(what) { if (mode?.what === what && !mode.forced) return cancel(); mode = { what, ids: R.legalSpots(view, view.me, what) }; picked = null; renderControls(); }
   function cancel() { const had = picked !== null || !mode?.forced; if (mode && !mode.forced) mode = null; picked = null; if (had) toast('Cancelled. Nothing was spent.', { toast: 1, ms: 1800 }); renderControls(); }
@@ -244,7 +244,7 @@ export function mountTable(app, game, { exit }) {
       if (mode.amend && mode.from === undefined) { mode = { ...mode, from: id, ids: R.amendSpots(view, view.me, id) }; picked = null; return renderControls(); }
       picked = id; show();
     }, colour);
-    const show = () => { board.ghost(picked === null ? null : mode.what, picked, mode?.what === 'hex' ? null : colour); renderConfirm(); };
+    const show = () => { board.ghost(picked === null ? null : mode.lose ? 'none' : mode.what, picked, mode?.what === 'hex' ? null : colour); renderConfirm(); };
     if (!live) picked = null;
     show();
   }
@@ -257,6 +257,7 @@ export function mountTable(app, game, { exit }) {
     if (view.phase === 'setupSettlement') { action = { type: 'placeSettlement', at: id }; text = 'Settle here?'; yes = 'Settle'; }
     if (view.phase === 'setupRoad') { action = { type: 'placeRoad', at: id }; text = 'Lay a road here?'; }
     if (mode.amend) { action = { type: 'amendRoad', from: mode.from, to: id }; text = 'Move your road here?'; yes = 'Move it'; }
+    if (mode.lose) { action = { type: view.phase, at: id }; text = what === 'road' ? 'Lose this road?' : view.buildings[id].type === 'city' ? 'Turn this city back into a settlement?' : 'Lose this settlement?'; yes = 'So be it'; }
     if (what === 'hex') {
       const who = [...new Set(GEO.hexes[id].vertices.map(v => view.buildings[v]?.p).filter(p => p !== undefined))].map(name);
       text = 'Send the robber here?'; yes = 'Send him'; action = { type: 'moveRobber', at: id }; extra = view.hexes[id].terrain === 'desert' ? h('span.small', 'The desert: take any one resource instead of stealing.') : h('span.small', who.length ? `Living here: ${who.join(', ')}` : 'Nobody lives here.');
@@ -279,6 +280,8 @@ export function mountTable(app, game, { exit }) {
     if (view.phase === 'discard' && view.discards[view.me]) return discardPopup();
     if (view.phase === 'steal' && myTurn()) return stealPopup();
     if (view.phase === 'desertGift' && myTurn()) return desertPopup();
+    if (view.phase === 'pick' && myTurn()) return pickPopup();
+    if (view.phase === 'sorcerer' && myTurn()) return sorcererPopup();
   }
   // five cards with + and −. limit(r) = most you may pick of r, total = most in all
   function picker(value, limit, total, onchange) {
@@ -297,7 +300,7 @@ export function mountTable(app, game, { exit }) {
   function discardPopup() {
     const need = view.discards[view.me], res = none(), mine = view.players[view.me].res;
     const left = h('p.tally'), upd = () => { const n = need - R.count(res); left.textContent = n ? `${n} more to go.` : 'That will do.'; const b = $('.popup .primary'); if (b) b.disabled = n !== 0; };
-    popup({ title: `Throw away ${need} cards`, key: turnKey(), locked: true, body: [h('p', view.afterDiscard === 'main' ? 'The third double in one turn costs everyone half their cards.' : `You were holding ${R.count(mine)}. More than ${MODES[view.mode].handLimit} on a seven and half must go.`), picker(res, r => mine[r], need, upd), left], actions: [{ label: 'Discard them', primary: true, disabled: true, onclick: () => act({ type: 'discard', res }) }] });
+    popup({ title: `Throw away ${need} card${need > 1 ? 's' : ''}`, key: turnKey(), locked: true, body: [h('p', view.why === 'doubles' ? 'The third double in one turn costs everyone half their cards.' : view.why?.startsWith('sorcerer') ? SORCERER[view.why.slice(9)].text : view.why ? FORTUNE[view.why].text : `You were holding ${R.count(mine)}. More than ${MODES[view.mode].handLimit} on a seven and half must go.`), picker(res, r => mine[r], need, upd), left], actions: [{ label: 'Discard them', primary: true, disabled: true, onclick: () => act({ type: 'discard', res }) }] });
     upd();
   }
   function confirmDev() {
@@ -305,7 +308,7 @@ export function mountTable(app, game, { exit }) {
   }
   function showDev(d) {
     let no = null, extra = null, params = () => ({});
-    if (d.type === 'victoryPoint') no = 'Nothing to do. It already counts.';
+    if (d.type === 'victoryPoint') no = 'Keep it quiet. It counts by itself, and only shows when the game ends.';
     else if (!myTurn()) no = 'You can play it on your turn.';
     else if (d.turn >= view.turnNo) no = 'You drew it this turn. Wait until your next one.';
     else if (view.devPlayed) no = 'You already played a card this turn.';
@@ -339,7 +342,7 @@ export function mountTable(app, game, { exit }) {
   }
   function renderOffers() {
     const me = view.me, local = game.kind === 'local';
-    fill(el.offers, extortSlip(), view.offers.filter(o => o.from === me || o.to === null || o.to === me).map(o => {
+    fill(el.offers, extortSlip(), blackmailSlips(), view.offers.filter(o => o.from === me || o.to === null || o.to === me).map(o => {
       const deal = (a, b) => h('div.deal', h('div', h('small', a), miniCards(o.give)), h('div', h('small', b), miniCards(o.want)));
       if (o.from === me) {
         const partners = view.players.map((_, i) => i).filter(i => i !== me && (o.to === null || o.to === i));
@@ -354,13 +357,13 @@ export function mountTable(app, game, { exit }) {
     }).filter(Boolean));
   }
   function fortunePopup() {
-    popup({ title: 'Tempt fortune?', key: turnKey(), body: [h('p', 'One card, good or bad, resolved on the spot for all to see. Pay with:'), h('div.picker.one', FORTUNE_COST.map(r => h('button.pickcard', { type: 'button', disabled: !view.players[view.me].res[r], 'aria-label': `Pay 1 ${r}`, onclick: () => { closePopup(); act({ type: 'fortune', pay: r }); } }, card(r), h('small', `You have ${view.players[view.me].res[r]}`))))], actions: [{ label: 'Leave it' }] });
+    popup({ title: 'Tempt fortune?', key: turnKey(), body: [h('p', 'One card, good or bad, resolved on the spot. Two per turn at most. Pay with:'), h('div.picker.one', FORTUNE_COST.map(r => h('button.pickcard', { type: 'button', disabled: !view.players[view.me].res[r], 'aria-label': `Pay 1 ${r}`, onclick: () => { closePopup(); act({ type: 'fortune', pay: r }); } }, card(r), h('small', `You have ${view.players[view.me].res[r]}`))))], actions: [{ label: 'Leave it' }] });
   }
   function extortPopup() {
     let to = null, want = null;
     const targets = R.extortTargets(view), body = h('div.popup-body');
     const draw = () => {
-      fill(body, h('p', 'Ask for one card. If they pay, the robber cannot go on any hex they live on this time. If they refuse, do your worst. You get one demand per person.'),
+      fill(body, h('p', 'Ask for one card. If they pay, the robber cannot go on any hex they live on this time. If they refuse, do your worst. One demand per person, and once you have made one, the desert is closed to you this time.'),
         h('div.people', targets.map(i => h('button.person', { type: 'button', 'aria-pressed': String(to === i), style: paint(view.players[i].colour), onclick: () => { to = i; draw(); } }, h('img.face', { src: url(`players/${view.players[i].colour}`), alt: '' }), h('b', view.players[i].name), h('span', `${view.players[i].resCount} card${view.players[i].resCount > 1 ? 's' : ''}`)))),
         h('div.picker.one', RESOURCES.map(r => h('button.pickcard', { type: 'button', 'aria-label': r, 'aria-pressed': String(want === r), onclick: () => { want = r; draw(); } }, card(r)))));
       const b = $('.popup .primary'); if (b) b.disabled = to === null || !want;
@@ -376,6 +379,31 @@ export function mountTable(app, game, { exit }) {
   }
   function desertPopup() {
     popup({ title: 'Something in the sand', key: turnKey(), locked: true, body: [h('p', 'The robber is where he can do no harm. Take one resource.'), h('div.picker.one', RESOURCES.map(r => h('button.pickcard', { type: 'button', 'aria-label': r, disabled: !view.bank[r], onclick: () => { closePopup(); act({ type: 'desertGift', res: r }); } }, card(r))))] });
+  }
+  function pickPopup() {
+    const need = view.picks, res = none(), left = h('p.tally'), upd = () => { const n = need - R.count(res); left.textContent = n ? `${n} more.` : 'That will do.'; const b = $('.popup .primary'); if (b) b.disabled = n !== 0; };
+    popup({ title: `Take ${need} resources`, key: turnKey(), locked: true, body: [view.why && h('p', view.why === 'sorcerer-good' ? SORCERER.good.text : FORTUNE[view.why].text), picker(res, r => Math.min(need, view.bank[r]), need, upd), left], actions: [{ label: 'Take them', primary: true, disabled: true, onclick: () => act({ type: 'pickRes', res }) }] });
+    upd();
+  }
+  function sorcererPopup() {
+    const answer = trust => ({ type: 'button', onclick: () => { closePopup(); act({ type: 'sorcerer', trust }); } });
+    popup({ title: 'Your fortune', kind: 'reveal.fortune-read', key: turnKey(), locked: true, body: [card('fortune-sorcerer'), h('div.popup-actions', h('button.primary', answer(true), 'Yes'), h('button.plain', answer(false), 'No'))] });
+  }
+  // The one fortune card you keep. In pass and play, `as` is whoever holds it.
+  function blackmailPopup(as) {
+    const p = view.players[view.mover];
+    popup({ title: `Blackmail ${p.name}`, kind: 'steal', key: turnKey(), body: [h('p', 'Your wife, the robber, and somebody who would rather it stayed quiet. Take a card.'), h('section.victim', { style: paint(p.colour) }, h('div.spread', Array.from({ length: p.resCount }, (_, k) => h('button.stealcard', { type: 'button', style: { '--i': k }, 'aria-label': `Card ${k + 1} of ${p.resCount}`, onclick: () => { closePopup(); act({ type: 'blackmail', card: k }, as); } }, card(null, 'resource')))))], actions: [{ label: 'Not yet' }] });
+  }
+  function showKept() {
+    const ok = R.canBlackmail(view, view.me);
+    popup({ title: 'Kept for later', kind: 'reveal.fortune-read', key: turnKey(), body: [card('fortune-affair'), !ok && h('p.small', 'Play it right after somebody else has moved the robber, before the next player rolls.')], actions: ok ? [{ label: `Blackmail ${view.players[view.mover].name}`, primary: true, onclick: () => { setTimeout(() => blackmailPopup(view.me)); } }, { label: 'Not yet' }] : [{ label: 'Close', primary: true }] });
+  }
+  let hushed = null;                                     // "not now" for this robber move
+  function blackmailSlips() {
+    const when = `${view.mover}.${view.robber}`; if (hushed === when) return [];
+    const who = game.kind === 'local' ? view.players.map((_, i) => i) : [view.me];
+    return who.filter(i => R.canBlackmail(view, i)).map(i => h('div.slip', h('h3', game.kind === 'local' ? `${view.players[i].name} knows something` : 'You know something'), h('p.small', `${view.players[view.mover].name} moved the robber. The kept card can take one of their resources.`),
+      h('div.row', h('button.primary', { type: 'button', onclick: () => blackmailPopup(i) }, 'Blackmail'), h('button.plain', { type: 'button', onclick: () => { hushed = when; renderOffers(); } }, 'Not now'))));
   }
   function extortSlip() {
     const x = view.extort, me = view.me, local = game.kind === 'local'; if (!x) return null;
@@ -393,14 +421,31 @@ export function mountTable(app, game, { exit }) {
       const bits = [s && `${s} settlement${s > 1 ? 's' : ''}`, c && `${c} cit${c > 1 ? 'ies' : 'y'}`, view.longestRoad.p === i && 'Longest Road', view.largestArmy.p === i && 'Largest Army'].filter(Boolean).join(', ');
       return h('li', { style: paint(p.colour) }, h('img.face', { src: url(`players/${p.colour}`), alt: '' }), h('div', h('b', p.name), h('small', bits)), h('span.reveals', Array.from({ length: v }, () => card('victoryPoint'))), h('strong', String(p.points)));
     });
-    popup({ title: `${w.name} rules the island`, kind: 'victory', key: 'victory', body: [h('img.face.crowned', { src: url(`players/${w.colour}`), alt: '' }), h('p', 'Free from kings at last. Meet the new king.'), h('ol.standings', rows)],
+    popup({ title: `${w.name} rules the island`, kind: 'victory', key: 'victory', body: [h('img.face.crowned', { src: url(`players/${w.colour}`), alt: '' }), h('p', 'Free from kings at last. Meet the new king.'), h('ol.standings', rows), sheepForm()],
       actions: [online ? { label: game.isHost ? 'Back to the lobby, play again' : 'Wait for the host', primary: true, disabled: !game.isHost, onclick: () => game.send({ type: 'toLobby' }) } : { label: 'Play again', primary: true, onclick: () => exit('restart') }, { label: 'Look at the board' }, { label: 'Leave', onclick: () => exit('intro') }] });
     if (!reduced()) for (let i = 0; i < 26; i++) { const x = innerWidth * Math.random(); fly({ from: { x, y: -80 }, to: { x: x + 80 * Math.random() - 40, y: innerHeight + 120 }, face: i % 3 ? RESOURCES[i % 5] : 'victoryPoint', delay: 90 * i, ms: 2100, size: 46 }); }
+  }
+  // The winner names a sheep card, for every game to come.
+  function sheepForm() {
+    if (game.kind === 'online' && view.me !== view.winner) return null;
+    const box = h('form.sheepform'), done = name => fill(box, h('p', `${name} joins the flock. Look out for her in future games.`));
+    if (game.sheepNamed) { done(game.sheepNamed); return box; }
+    const input = h('input', { type: 'text', maxLength: 14, placeholder: 'Name', 'aria-label': 'Name of the sheep' });
+    box.onsubmit = e => { e.preventDefault(); const name = input.value.replace(/\s+/g, ' ').trim(); if (!name) return complain('A sheep needs a name.'); if (game.nameSheep(name) || game.kind === 'online') { if (game.kind === 'local') done(name); else { const wait = setInterval(() => { if (game.sheepNamed) { clearInterval(wait); done(game.sheepNamed); } }, 150); setTimeout(() => clearInterval(wait), 6000); } } };
+    fill(box, h('div.sheeppic', card('sheep')), h('div', h('p', 'The winner names a sheep. She will turn up in future games.'), h('div.row', input, h('button.primary', { type: 'submit' }, 'Name her'))));
+    return box;
+  }
+  async function flockPopup() {
+    let flock = []; try { flock = await game.flock; } catch { return complain('Could not fetch the flock.'); }
+    popup({ title: 'The flock', body: flock.length ? [h('p.small', view.flock.length < flock.length ? 'The newest 19 are in play. The rest are retired.' : 'Every one of them is somewhere in the sheep cards.'), h('ul.flock', flock.slice().reverse().map(x => h('li', h('b', x.name), h('small', `named by ${x.by}`))))] : h('p', 'No sheep has a name yet. Win a game to change that.'), actions: [{ label: 'Close', primary: true }] });
+  }
+  function recent() {
+    popup({ title: 'What happened', kind: 'help', body: h('ol.recent', view.log.slice().reverse().map(e => LOG[e.t] && h('li', LOG[e.t](e, i => view.players[i].name)))), actions: [{ label: 'Close', primary: true }] });
   }
   function menu() {
     const online = game.kind === 'online';
     popup({ title: 'Menu', kind: 'menu', body: h('div.menulist',
-      h('button.plain', { type: 'button', onclick: help }, 'How to play'),
+      h('button.plain', { type: 'button', onclick: help }, 'How to play'), h('button.plain', { type: 'button', onclick: recent }, 'What happened'), h('button.plain', { type: 'button', onclick: flockPopup }, 'The flock'),
       online && h('p.small', `Room ${game.seat.code}. If someone loses their seat, they can rejoin with this code and the same name.`),
       online ? game.isHost && h('button.plain', { type: 'button', onclick: () => sure('Restart the game?', 'This game is thrown away and everyone returns to the lobby.', 'Restart', () => game.send({ type: 'toLobby' })) }, 'Restart from the lobby')
         : h('button.plain', { type: 'button', onclick: () => sure('Restart the game?', 'This game is thrown away. Same peasants, fresh island.', 'Restart', () => exit('restart')) }, 'Restart the game'),
@@ -410,7 +455,7 @@ export function mountTable(app, game, { exit }) {
   const sure = (title, text, label, fn) => popup({ title, body: h('p', text), actions: [{ label, primary: true, onclick: fn }, { label: 'Cancel' }] });
   function help() {
     const line = (n, c) => h('li', h('b', n), miniCards(c));
-    const own = ['A double is rolled again. The third double in one turn pays nothing and costs everyone half their cards.', 'The first 7 of the game does not count: roll again.', view.players.length === 4 && 'With four players, 2 and 12 are the same number.', 'After placement, everyone may move one road.', 'Before moving the robber, you may extort: one card, and he stays off that player\'s land.', 'Send the robber to the desert and you take any one resource instead of stealing.', 'You may settle right next to your own cities.', 'A fortune card costs 1 wheat or 1 wood and takes effect at once.'].filter(Boolean);
+    const own = ['A double is rolled again. The third double in one turn pays nothing and costs everyone half their cards.', 'The first 7 of the game does not count: roll again.', view.players.length === 4 && 'With four players, 2 and 12 are the same number.', !MODES[view.mode].start && 'After placement, everyone may move one road, or leave them be.', 'Before moving the robber, you may extort: one card, and he stays off that player\'s land. After that you cannot use the desert.', 'Send the robber to the desert and you take any one resource instead of stealing.', 'You may settle right next to your own cities, unless two of your cities already touch.', 'A fortune card costs 1 wheat or 1 wood and takes effect at once. Two per turn at most.', 'The winner names a sheep.'].filter(Boolean);
     popup({ title: 'How to play', kind: 'help', body: [h('p', `Be the first to ${MODES[view.mode].victoryPoints} VP. A settlement is 1, a city 2, Longest Road and Largest Army 2 each, and some cards hide 1.`),
       h('p', 'Roll. Every hex with that number pays the settlements (1) and cities (2) on its corners. Then build and trade as you like.'), h('ul.costs', line('Road', COSTS.road), line('Settlement', COSTS.settlement), line('City', COSTS.city), line('Development card', COSTS.dev)),
       h('p', 'Settlements must be at least two edges apart and touch your own road. On a 7, anyone holding more than 7 cards discards half, and the robber moves: he blocks his hex and steals a card.'),

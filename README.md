@@ -21,7 +21,7 @@ This runs the website and the online rooms together. Open it in two browser wind
 
     public/js/engine/   the rules. No graphics, no network. Shared by browser and server
       config.js         costs, limits, terrain, decks, game modes
-      fortune.js        the fortune cards (stand-ins for now)
+      fortune.js        the fortune cards: text, copies, effects
       rules.js          every rule, and what each player is allowed to see
     public/js/effects.js    one animation per game event
     public/js/flavour.js    every joke, log line and the narration
@@ -50,7 +50,7 @@ The server decides everything online. Browsers send intentions, the server check
 
 ## Known limits
 
-- **Seat order matters on the fixed Peasant map.** In simulations with simple bots the first seat won 57% of 4-player games (25% would be fair). Bots exaggerate this because they always choose alike, but the direction is real. On Knight's shuffled map the seats came out roughly even (20 to 32%).
+- **The beginner setup favours some colours.** In 300 simulated 4-player games with simple bots, ochre and red won about 32% each, white 21% and blue 15%. Turn order made little difference (23 to 28%). Colours are drawn at random every game, so nobody is stuck with the weak one, but a single game is not even. Knight mode came out at 22 to 27% per seat.
 - The limit of 4 players is `MAX_PLAYERS` in `config.js`. Bank and deck sizes for 5 and 6 are still there, but the table layout is now tuned for 4.
 - Anyone with the room code can claim the seat of a player who is offline by typing that name. That is what makes reconnecting from another device easy; it assumes friends.
 - Offline play has sound effects but no music.

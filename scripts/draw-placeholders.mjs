@@ -1,4 +1,5 @@
-// Draws every placeholder picture into public/assets/placeholder/. You only need
+// Draws every placeholder picture into public/assets/placeholder/ (or only the ones you name:
+// node scripts/draw-placeholders.mjs pieces/city ports/boat). You only need
 // this if you want to regenerate them. Needs: npm i --no-save playwright sharp
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -123,11 +124,38 @@ const sack = c => `<g transform="translate(150 214)" stroke="${c}" stroke-width=
 const V = { c: 'var(--c,#a32a22)', l: 'var(--c-lit,#c9564a)', d: 'var(--c-dark,#6b1a15)' };
 const pieces = {
   settlement: svg(100, 100, path('M14 56L50 72V96L14 80Z', '#d9c49a') + path('M50 72L88 54V78L50 96Z', '#a98f63') + path('M6 58L32 20L70 36L50 76Z', V.c) + path('M32 20L68 8L94 52L50 76L70 36Z', V.d) + path('M32 20L68 8L94 52L50 76', 'none') + path('M16 52l30 14M22 42l32 13M27 32l34 13', 'none', V.l, 3) + path('M24 70l10 4v14l-10-4z', INK) + path('M62 74l10-5v10l-10 5z', '#e3b54e'), 'overflow="visible"'),
-  city: svg(120, 130, path('M10 82L46 98V126L10 110Z', '#d9c49a') + path('M46 98L78 84V112L46 126Z', '#a98f63') + path('M4 84L26 52L62 66L46 102Z', V.c) + path('M26 52L56 42L84 78L46 102L62 66Z', V.d) + path('M12 80l28 13M19 69l32 12', 'none', V.l, 3) + path('M66 44L86 53V116L66 107Z', '#cbb488') + path('M86 53L110 42V104L86 116Z', '#8f774f') + path('M58 46L84 6L90 56Z', V.c) + path('M84 6L118 40L90 56Z', V.d) + path('M84 6V-16', 'none', INK, 4) + path('M85-16L112-9L85 0Z', V.l) + path('M71 62l8 4v13l-8-4zM94 62l9-4v13l-9 4z', '#e3b54e') + path('M22 96l10 5v14l-10-5z', INK) + path('M66 84l20 9M86 93l24-11', 'none', INK, 2.5), 'overflow="visible"'),
+  city: svg(156, 136, (() => {
+    // two houses, a hall and a tower, huddled behind a wall
+    const house = (x, y, k, roof = V.c, side = V.d) => `<g transform="translate(${x} ${y}) scale(${k})">` + path('M14 56L50 72V96L14 80Z', '#d9c49a', INK, 3 / k) + path('M50 72L88 54V78L50 96Z', '#a98f63', INK, 3 / k) + path('M32 20L68 8L94 52L50 76L70 36Z', side, INK, 3 / k) + path('M6 58L32 20L70 36L50 76Z', roof, INK, 3 / k) + path('M16 52l30 14M22 42l32 13M27 32l34 13', 'none', V.l, 3) + path('M24 70l10 4v14l-10-4z', INK) + path('M62 74l10-5v10l-10 5z', '#e3b54e', INK, 2.5) + '</g>';
+    return house(4, 30, 0.62)
+      + path('M70 46L92 55V112L70 103Z', '#cbb488') + path('M92 55L116 44V102L92 112Z', '#8f774f') + path('M70 74l22 9M92 83l24-11', 'none', INK, 2.5) + path('M75 60l8 3.5v12l-8-3.5zM99 62l9-4v12l-9 4z', '#e3b54e', INK, 2.5) + path('M66 46L70 38L93 47L120 35L121 45L93 58Z', '#b9a274', INK, 3)
+      + path('M66 43L90 4L95 50Z', V.c) + path('M90 4L122 37L95 50Z', V.d) + path('M76 38l15-24M84 42l8-22', 'none', V.l, 2.5) + path('M90 4V-18', 'none', INK, 4) + path('M91-17L118-10L91-1Z', V.l)
+      + path('M22 84L58 100V128L22 112Z', '#d9c49a') + path('M58 100L88 87V114L58 128Z', '#a98f63') + path('M37 56L66 47L95 82L58 105L74 70Z', V.d) + path('M14 87L37 56L74 70L58 105Z', V.c) + path('M23 82l28 13M30 72l32 12', 'none', V.l, 3) + path('M52 50V34l9-3v15z', '#8b7a60') + path('M33 98l10 5v14l-10-5z', INK) + path('M68 104l9-4v10l-9 4z', '#e3b54e', INK, 2.5)
+      + house(86, 58, 0.68)
+      + path('M6 108L60 132L150 112V122L60 143L6 118Z', '#a09272') + path('M6 108L60 132V143L6 118Z', '#c3b48f') + path('M20 114v8M34 120v8M48 127v8M80 128v9M104 122v9M128 117v9', 'none', INK, 2);
+  })(), 'overflow="visible"'),
   road: svg(160, 34, path('M5 13Q3 6 10 5L150 4Q158 6 156 14L154 26Q152 32 146 31L14 32Q6 30 5 24Z', V.d) + path('M5 11Q4 5 10 4L150 3Q157 5 155 12Q154 19 147 18L14 19Q6 18 5 11Z', V.c) + path('M20 9L70 8M88 12L140 10M30 14L58 14', 'none', V.l, 2.6) + path('M44 4v15M112 3v16', 'none', INK, 2.5), 'preserveAspectRatio="none"'),
+  // seen end-on: a road pointing straight at you shows only its top
+  'road-top': svg(160, 34, path('M5 17Q3 6 12 5L148 5Q157 6 155 17Q157 28 148 29L12 29Q3 28 5 17Z', V.c) + path('M20 11L70 10M88 14L140 12M30 22L74 23M96 23L134 22', 'none', V.l, 2.6) + path('M44 6v22M112 6v22M78 6v22', 'none', INK, 2.5), 'preserveAspectRatio="none"'),
   robber: svg(90, 130, `<ellipse cx="46" cy="120" rx="36" ry="9" fill="${INK}" opacity=".45"/>` + path('M12 118Q14 70 28 48Q46 34 62 48Q78 70 80 118Q46 130 12 118Z', '#3a3330', INK, 4) + path('M46 44Q60 70 58 122Q80 122 80 116Q78 70 62 48Z', '#241e1c', 'none', 0) + path('M22 48Q20 10 46 6Q72 10 70 48Q46 66 22 48Z', '#4b413c', INK, 4) + path('M31 44Q30 24 46 22Q62 24 61 44Q46 56 31 44Z', '#15100e', INK, 2.5) + '<circle cx="40" cy="38" r="3.6" fill="#e3b54e"/><circle cx="53" cy="38" r="3.6" fill="#e3b54e"/>' + path('M58 78Q86 74 86 96Q84 114 66 112Q52 108 58 78Z', '#c9a867', INK, 4) + path('M60 80q10 4 18-3', 'none', INK, 3.5) + path('M20 84Q8 78 6 92', 'none', INK, 5), 'overflow="visible"'),
 };
-const boat = svg(140, 120, `<ellipse cx="70" cy="104" rx="60" ry="10" fill="#0f2b30" opacity=".5"/>` + path('M8 74Q70 92 132 70Q126 104 100 108L42 108Q14 104 8 74Z', '#7a5230', INK, 4) + path('M14 86Q70 100 126 82', 'none', INK, 2.5) + path('M70 80V8', 'none', '#4a3018', 7) + path('M70 14Q112 22 108 66Q90 58 70 66Z', '#dfd0a8', INK, 3.5) + path('M66 18Q36 26 32 62Q50 56 66 64Z', '#c9b88a', INK, 3.5) + path('M78 28q14 4 20 14M78 42q14 2 24 12', 'none', INK, 2));
+const boat = svg(150, 150, `<ellipse cx="78" cy="128" rx="66" ry="13" fill="#0c2428" opacity=".5"/>`
+  + path('M16 126q12-6 22 0M112 132q12-6 24 0', 'none', '#a9cabb', 3)
+  // hull: far rim, inside, near side in two planes, keel shadow
+  + path('M10 88Q40 76 84 78Q124 78 142 72Q132 88 92 96Q44 102 10 88Z', '#4a3018', INK, 4)
+  + path('M28 89Q60 82 118 80Q104 90 82 93Q48 96 28 89Z', '#2a1a0d', 'none', 0)
+  + path('M10 88Q44 102 92 96Q132 88 142 72Q138 106 112 120L44 124Q16 114 10 88Z', '#8a5c33', INK, 4)
+  + path('M92 96Q132 88 142 72Q138 106 112 120L88 122Q96 110 92 96Z', '#5e3c1f', INK, 3)
+  + path('M14 100Q50 112 90 106M20 111Q52 119 88 115M96 105Q124 98 137 88M96 114Q118 109 130 100', 'none', INK, 2.2)
+  + path('M12 90Q46 104 92 98Q130 90 141 75', 'none', '#c79a62', 3)
+  // cargo
+  + path('M34 74l16-5l12 5v13l-14 4l-14-5z', '#a9814c', INK, 3) + path('M34 74l14 5l14-5M48 79v12', 'none', INK, 2.5)
+  + path(blob(108, 80, 9, 10, 10, 0.04), '#c9a867', INK, 3) + path('M103 72q5-6 10 0', 'none', INK, 2.5)
+  // mast, yards, sails that belly out toward the viewer
+  + path('M74 88V6l6 0V88Z', '#6b4524', INK, 2.5) + path('M75 8V88', 'none', '#a77a45', 1.8)
+  + path('M80 12Q134 14 128 62Q116 74 80 66Q96 40 80 12Z', '#f0e4c0', INK, 3.5) + path('M108 18Q134 28 128 62Q120 70 104 70Q120 46 108 18Z', '#c9b88a', 'none', 0) + path('M80 12Q134 14 128 62Q116 74 80 66', 'none', INK, 3.5) + path('M88 30q20 0 34 8M90 48q18 0 36 4', 'none', '#a8956a', 2)
+  + path('M74 16Q34 28 26 66Q48 74 74 66Q62 44 74 16Z', '#dccb9c', INK, 3.5) + path('M74 16Q62 44 74 66Q64 70 56 70Q50 44 74 16Z', '#f0e4c0', 'none', 0) + path('M74 16Q34 28 26 66Q48 74 74 66', 'none', INK, 3.5)
+  + path('M26 66L12 87M128 62L141 73', 'none', INK, 1.8) + path('M77 6L104 0L98 7L104 13L79 13Z', '#a32a22', INK, 2.5), 'overflow="visible"');
 
 /* ---------- peasants, 120 x 120 ---------- */
 const hats = [
@@ -156,7 +184,7 @@ for (const r in resources) raster[`cards/${r}`] = resources[r]();
 for (const d in devs) raster[`cards/dev-${d}`] = devs[d]();
 raster['cards/back-resource'] = back('#5b4327', '#8a6a3f', '#e0c88f', sack);
 raster['cards/back-fortune'] = back('#1f3a4a', '#35607a', '#ecd79a', wheel);
-raster['cards/fortune'] = card('#d3d6b4', '#1f3a4a', '', path(poly([[20, 262], [280, 262], [280, 264], [20, 264]], 1), INK, INK, 2) + path(blob(150, 140, 86, 86, 18, 0.02), '#d9a441', INK, 5) + path(blob(150, 140, 62, 62, 16, 0.02), '#d3d6b4', INK, 4) + Array.from({ length: 8 }, (_, i) => { const a = i * 0.785; return line(150 + Math.cos(a) * 16, 140 + Math.sin(a) * 16, 150 + Math.cos(a) * 100, 140 + Math.sin(a) * 100, 7, '#6b4524'); }).join('') + path(blob(150, 140, 19, 19), '#a32a22', INK, 4));
+raster['cards/fortune'] = svg(300, 420, `<rect width="300" height="420" rx="16" fill="#1f3a4a"/>` + path(poly([[13, 13], [287, 13], [287, 407], [13, 407]], 2), '#dfd9b4') + Array.from({ length: 60 }, () => `<circle cx="${f(R(18, 282))}" cy="${f(R(222, 402))}" r="${f(R(0.6, 1.8))}" fill="#1f3a4a" opacity=".25"/>`).join('') + path(poly([[25, 25], [275, 25], [275, 207], [25, 207]], 1.2), '#b9c2a6', INK, 4) + path('M25 25L45 45M275 25L255 45M25 207L45 187M275 207L255 187', 'none', INK, 2, 'opacity=".45"'));
 raster['cards/back-dev'] = back('#4d1512', '#8a2a22', '#e0b55a', fork);
 raster['board/table'] = svg(1600, 1000, planks(1600, 1000, 7, ['#3b2a1c', '#35261a', '#40301f', '#2f2117'], 7));
 raster['board/sea'] = sea;
@@ -169,11 +197,13 @@ vector['ports/boat'] = boat; vector['board/token'] = token;
 Object.entries(hexes).forEach(([k, c], i) => { vector[`players/${k}`] = peasant(c, i); });
 for (let n = 1; n <= 6; n++) vector[`dice/${n}`] = die(n);
 
-const save = (key, ext, data) => { const p = join(OUT, `${key}.${ext}`); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, data); };
+const only = process.argv.slice(2), want = k => !only.length || only.includes(k);
+const save = (key, ext, data) => { if (!want(key)) return; const p = join(OUT, `${key}.${ext}`); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, data); };
 for (const k in vector) save(k, 'svg', vector[k]);
 const font = (name, file) => `@font-face{font-family:"${name}";src:url(data:font/woff2;base64,${readFileSync(join(ROOT, 'fonts', file)).toString('base64')});font-weight:100 900}`;
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), page = await browser.newPage();
 for (const k in raster) {
+  if (!want(k)) continue;
   const [, w, h] = raster[k].match(/width="(\d+)" height="(\d+)"/);
   await page.setViewportSize({ width: +w, height: +h });
   await page.setContent(`<style>${font(FACE, 'grenze-gotisch-latin-wght-normal.woff2')}${font('IM Fell English', 'im-fell-english-latin-400-normal.woff2')}body{margin:0;background:transparent}svg{display:block}</style>${raster[k]}`);

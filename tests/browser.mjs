@@ -34,7 +34,7 @@ const decide = page => page.evaluate(async () => {
   const stats = (window.__stats ??= {}), did = k => { stats[k] = (stats[k] || 0) + 1; return k; };
   if (q('.victory')) return 'over';
   if (q('.handover .primary')) { click(q('.handover .primary')); return did('handover'); }
-  if (q('.reveal .primary')) { click(q('.reveal .primary')); return did('reveal'); }
+  if (q('.reveal .popup-actions')) { const b = any(all('.reveal .popup-actions button')), l = b.textContent; click(b); return did(l); }
   const pop = q('dialog.popup');
   if (pop) {
     if (pop.matches('.steal')) { click(any([...pop.querySelectorAll('.stealcard')])); return did('steal'); }
@@ -49,7 +49,7 @@ const decide = page => page.evaluate(async () => {
   const shake = all('.slip button').find(b => b.textContent === 'Pay' || b.textContent === 'Refuse'); if (shake) { const b = any(all('.slip button:not(:disabled)')), l = b.textContent; click(b); return did(l); }
   if (all('.slip').some(x => x.textContent.startsWith('Your demand')) && Math.random() < 0.98) return 'wait';
   if (link('Extort someone first') && Math.random() < 0.15) { click(link('Extort someone first')); return did('extort'); }
-  if (link('Keep my roads') && Math.random() < 0.4) { click(link('Keep my roads')); return did('keep roads'); }
+  if (q('.ribbon .skip') && Math.random() < 0.4) { click(q('.ribbon .skip')); return did('skip amendment'); }
   if (link('Pick another road')) did('amend');
   const spots = all('.spot'); if (spots.length) { click(spots[0].getAttribute('aria-label').startsWith('corner') || spots[0].getAttribute('aria-label').startsWith('settlement') ? spots.sort((a, b) => worth(b) - worth(a))[0] : any(spots)); return did('spot'); }
   const answers = all('.slip button:not(:disabled)'); if (answers.length && Math.random() < 0.8) { const b = any(answers), l = b.textContent; click(b); return did(l); }
@@ -96,11 +96,12 @@ try {
   const solo = await newPage('solo');
   await toSetup(solo); await solo.click('text=One screen'); await solo.click('.numbers label:nth-child(3)'); await solo.click('text=Claim the island');
   await playAll([solo]); await wait(300); await solo.screenshot({ path: `${SHOTS}/local-victory.png` });
+  await solo.fill('.sheepform input', 'Shaun'); await solo.click('text=Name her'); assert.match(await solo.textContent('.sheepform'), /Shaun joins/);
   console.log('ok  pass-and-play game finished:', await solo.textContent('.victory h2'), JSON.stringify(await stats([solo])));
 
   // 2. three browsers, one room
   const pages = await Promise.all(['Ada', 'Bram', 'Cleo'].map(n => newPage(n)));
-  await toSetup(pages[0]); await pages[0].fill('.field:has-text("Your name") input', 'Ada'); await pages[0].click('text=Open the room');
+  await toSetup(pages[0]); await pages[0].fill('.field:has-text("Your name") input', 'Ada'); await pages[0].click('.choice:has-text("Knight")'); await pages[0].click('text=Open the room');
   const code = (await pages[0].textContent('.codebox strong')).trim(); assert.match(code, /^[A-Z0-9]{6}$/);
   for (const p of pages.slice(1)) { await toSetup(p, `?room=${code}`); assert.equal(await p.inputValue('input.code'), code); await p.fill('.field:has-text("Your name") input', p.who); await p.click('button:has-text("Join the game")'); await p.waitForSelector('.codebox'); }
   assert.ok(await pages[0].isDisabled('button:has-text("Start the game")'));
@@ -114,11 +115,14 @@ try {
   await playAll(pages); await wait(600);
   const boards = await Promise.all(pages.map(p => p.evaluate(() => [document.querySelectorAll('.building').length, document.querySelectorAll('.board .road').length, document.querySelector('.robber').getAttribute('transform')].join('|'))));
   assert.equal(new Set(boards).size, 1, 'boards differ: ' + boards);
-  await pages[2].screenshot({ path: `${SHOTS}/online-victory.png` });
+  const champ = (await Promise.all(pages.map(async p => [p, await p.$('.sheepform input')]))).filter(x => x[1]); assert.equal(champ.length, 1, 'only the winner names a sheep');
+  await champ[0][0].fill('.sheepform input', 'Dolly'); await champ[0][0].click('text=Name her'); await champ[0][0].waitForSelector('text=Dolly joins');
+  await champ[0][0].screenshot({ path: `${SHOTS}/online-victory.png` });
+  assert.deepEqual((await (await fetch(URL_ + 'api/flock')).json()).flock.map(x => x.name), ['Dolly']);
   console.log('ok  online game finished, boards identical:', await pages[2].textContent('.victory h2'), JSON.stringify(await stats(pages)));
 
   // 3. leave a local game, resume it, then do it all again without a network
-  await solo.click('.victory button:has-text("Play again")'); let k = 0; await playAll([solo], { until: async () => ++k > 60 });
+  await solo.click('.victory button:has-text("Play again")'); assert.deepEqual(await solo.evaluate(() => JSON.parse(localStorage.getItem('tpg.local')).state.flock), ['Shaun']); let k = 0; await playAll([solo], { until: async () => ++k > 60 });
   const snap = () => solo.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return JSON.stringify([s.seq, s.buildings, s.roads, s.players.map(p => p.res)]); });
   const before = await snap(); solo.expectErrors = true; await solo.context().setOffline(true); await solo.reload();
   await solo.click('text=Hear the proclamation'); await solo.click('text=SKIP'); await solo.click('text=PLAY'); await solo.click('text=Resume:');

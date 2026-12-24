@@ -2,8 +2,8 @@
 import { h, fill, $, sleep, reduced, store, complain, toast, popup } from './dom.js';
 import { url, paint } from './assets.js';
 import { MODES, COLOURS, MAX_PLAYERS } from '../engine/config.js';
-import { NARRATION, DEFAULT_NAMES, DEFAULT_ROOM } from '../flavour.js';
-import { music, stopNow, speak, duck, soundOn, setSound } from './sound.js';
+import { NARRATION, NARRATION_AT, DEFAULT_NAMES, DEFAULT_ROOM } from '../flavour.js';
+import { music, stopNow, proclaim, duck, soundOn, setSound } from './sound.js';
 import { LocalGame, savedLocal } from '../net/local.js';
 import { OnlineGame, savedOnline, createRoom, joinRoom } from '../net/online.js';
 
@@ -17,25 +17,17 @@ export function titleScreen(app, next) {
 
 export function proclamation(app, next) {
   const lines = h('div.lines', { 'aria-live': 'polite' }), foot = h('div.proc-foot');
-  let over = false, current = null;
+  let over = false, stop = () => {};
   const play = h('button.primary.huge', { type: 'button', onclick: () => { stopNow('mob'); music('intro'); next(); } }, 'PLAY');
-  const finish = () => { if (over) return; over = true; current?.stop(); duck(false); foot.replaceChildren(play); play.focus(); };
+  const finish = () => { if (over) return; over = true; stop(); duck(false); foot.replaceChildren(play); play.focus(); };
   const skip = h('button.plain', { type: 'button', onclick: () => { finish(); lines.replaceChildren(h('p.now', NARRATION.at(-1))); } }, 'SKIP');
   foot.append(skip);
   app.replaceChildren(h('section.proclamation', backdrop('backgrounds/peasant game war'), lines, foot, soundButton()));
-  music('intro', 'mob');
-  (async () => {
-    await sleep(900); if (over) return;
-    duck(true);
-    for (let i = 0; i < NARRATION.length && !over; i++) {
-      const p = h('p.now', NARRATION[i].split(' ').map((w, k) => [h('span', { style: { '--k': k } }, w), ' ']));
-      lines.replaceChildren(p);
-      current = speak(NARRATION[i], i + 1);
-      await current.done;
-      if (!over) await sleep(250);
-    }
-    finish();
-  })();
+  music('intro', 'mob'); duck(true);
+  stop = proclaim(NARRATION_AT, i => {
+    const words = NARRATION[i].split(' '), pace = Math.min(420, ((NARRATION_AT[i + 1] - NARRATION_AT[i]) * 850) / words.length);      // words appear as they are spoken
+    lines.replaceChildren(h('p.now', { style: { '--pace': pace + 'ms' } }, words.map((w, k) => [h('span', { style: { '--k': k } }, w), ' '])));
+  }, finish);
 }
 
 /* ---------- setup ---------- */
@@ -58,7 +50,7 @@ export function setupScreen(app, { start, back, code }) {
       kids.push(choice('Where', where, [['online', 'Online', 'Friends join with a code'], ['local', 'One screen', 'Pass and play, works offline']], v => { where = v; }));
       if (where === 'online') kids.push(field('Your name', input('name', 20, { placeholder: DEFAULT_NAMES[0], autocomplete: 'nickname' })), field('Room name', input('room', 30)));
       kids.push(field(where === 'online' ? 'Maximum number of players' : 'Number of players', h('div.numbers', { role: 'radiogroup', 'aria-label': 'Players' }, Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => i + 2).map(n => h('label', h('input', { type: 'radio', name: 'n', checked: n === (where === 'online' ? online.max : count), onchange: () => { if (where === 'online') online.max = n; else count = n; save(); draw(); } }), h('span', String(n)))))));
-      if (where === 'local') kids.push(h('div.names', Array.from({ length: count }, (_, i) => h('label', { style: paint(COLOURS[i]) }, h('img', { src: url(`players/${COLOURS[i]}`), alt: '' }), h('input', { type: 'text', maxLength: 20, value: names[i], 'aria-label': `Name of player ${i + 1}`, oninput: e => { names[i] = e.target.value; } })))));
+      if (where === 'local') kids.push(h('div.names', Array.from({ length: count }, (_, i) => h('label', MODES[online.mode].start ? h('span.anyface', String(i + 1)) : h('img', { src: url(`players/${COLOURS[i]}`), alt: '' }), h('input', { type: 'text', maxLength: 20, value: names[i], 'aria-label': `Name of player ${i + 1}`, oninput: e => { names[i] = e.target.value; } })))));
       kids.push(choice('Game mode', online.mode, Object.entries(MODES).map(([k, m]) => [k, m.name, m.blurb]), v => { online.mode = v; }));
       if (where === 'local') kids.push(h('label.check', h('input', { type: 'checkbox', checked: online.hide, onchange: e => { online.hide = e.target.checked; save(); } }), 'Hide the cards when the screen changes hands'));
       const go = h('button.primary.huge', { type: 'button', onclick: () => busyRun(go, async () => {
@@ -101,11 +93,11 @@ export function lobbyScreen(app, game, { play, leave }) {
     const me = room.players.find(p => p.id === game.you), host = room.host === game.you, all = room.players.length > 1 && room.players.every(p => p.ready), link = `${location.origin}${location.pathname}?room=${room.code}`;
     fill(box, h('h2', room.roomName), h('p.small', `${MODES[room.mode].name} mode, up to ${room.max} players. ${MODES[room.mode].blurb}`),
       h('div.codebox', h('span', 'Join code'), h('strong', room.code), h('button.plain', { type: 'button', onclick: () => copy(link, 'Invitation link copied.') }, 'Copy the invitation link')),
-      h('ul.seats', room.players.map(p => h('li' + (p.online ? '' : '.away'), { style: paint(p.colour) }, h('img.face', { src: url(`players/${p.colour}`), alt: p.colour }), h('b', p.name), h('span', [p.id === room.host && 'Host', !p.online ? 'Wandered off' : p.ready ? 'Ready' : 'Not ready'].filter(Boolean).join(', ')))), Array.from({ length: room.max - room.players.length }, () => h('li.free', h('span', 'An empty stool')))),
-      me && h('div.colours', { role: 'group', 'aria-label': 'Your colour' }, COLOURS.map(c => { const taken = room.players.some(p => p !== me && p.colour === c); return h('button', { type: 'button', disabled: taken, title: taken ? 'Taken' : c, 'aria-label': c, 'aria-pressed': String(me.colour === c), style: paint(c), onclick: () => game.send({ type: 'colour', colour: c }) }); })),
+      h('ul.seats', room.players.map(p => h('li' + (p.online ? '' : '.away'), { style: MODES[room.mode].start ? {} : paint(p.colour) }, MODES[room.mode].start ? h('span.anyface.face', '?') : h('img.face', { src: url(`players/${p.colour}`), alt: p.colour }), h('b', p.name), h('span', [p.id === room.host && 'Host', !p.online ? 'Wandered off' : p.ready ? 'Ready' : 'Not ready'].filter(Boolean).join(', ')))), Array.from({ length: room.max - room.players.length }, () => h('li.free', h('span', 'An empty stool')))),
+      me && !MODES[room.mode].start && h('div.colours', { role: 'group', 'aria-label': 'Your colour' }, COLOURS.map(c => { const taken = room.players.some(p => p !== me && p.colour === c); return h('button', { type: 'button', disabled: taken, title: taken ? 'Taken' : c, 'aria-label': c, 'aria-pressed': String(me.colour === c), style: paint(c), onclick: () => game.send({ type: 'colour', colour: c }) }); })),
       h('div.popup-actions', h('button' + (me?.ready ? '.plain' : '.primary'), { type: 'button', onclick: () => game.send({ type: 'ready', ready: !me.ready }) }, me?.ready ? 'Wait, not ready' : 'I am ready'),
         host && h('button.primary', { type: 'button', disabled: !all, onclick: () => game.send({ type: 'start' }) }, 'Start the game'), h('button.plain', { type: 'button', onclick: leave }, 'Leave the room')),
-      h('p.small', host ? (all ? 'Turn order is drawn by lot when you start.' : 'You can start once at least two peasants are here and everyone is ready.') : 'The host starts the game once everyone is ready.'));
+      h('p.small', host ? (all ? MODES[room.mode].start ? 'Colours and turn order are drawn by lot when you start.' : 'Turn order is drawn by lot when you start.' : 'You can start once at least two peasants are here and everyone is ready.') : 'The host starts the game once everyone is ready.'));
   }
   game.onroom = draw; game.onerror = complain; game.onlink = ok => { if (!ok) toast('Connection lost. Getting back in…', { toast: 1, bad: true }); };
   game.room ? draw(game.room) : wait();

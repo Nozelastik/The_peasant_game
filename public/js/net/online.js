@@ -38,6 +38,9 @@ export class OnlineGame {
   send(m) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); else this.onerror?.('Not connected. Trying to get back in…'); }
   open() { if (this.last) this.onupdate({ view: this.last, events: [], first: true }); }
   act(action) { this.send({ type: 'act', action }); }
+  get flock() { return fetch('/api/flock').then(r => r.json()).then(d => d.flock); }
+  get sheepNamed() { return this.room?.sheepNamed; }
+  nameSheep(name) { this.send({ type: 'nameSheep', name }); }
   get isHost() { return this.room?.host === this.you; }
   finish() { this.over = true; clearInterval(this.timer); store.del(KEY); }
   pause() { this.over = true; clearInterval(this.timer); this.ws.close(); }     // keep the seat, stop talking

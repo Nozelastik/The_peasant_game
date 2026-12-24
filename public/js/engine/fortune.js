@@ -1,22 +1,41 @@
-// The fortune deck. STAND-IN CARDS: replace them with the real ones.
+// The fortune deck. Each card is its text, how many copies there are, and what it does.
 //
-// A card is drawn, shown to everyone and resolved at once. To add one, copy an entry:
-//   name, text   printed on the card until you add art as assets/cards/fortune-<key>.png
-//   copies       how many are in the deck (used cards are shuffled back in when it runs out)
-//   play(g)      what happens. g offers:
-//     g.me, g.others, g.everyone      player numbers
-//     g.take(player, 'wheat', 2)      from the bank ('any' = random)
-//     g.lose(player, 1)               random cards back to the bank
-//     g.loseHalf(player)
-//     g.give(from, to, 1)             random cards from one player to another
-//     g.moveRobber()                  as if a 7 had been rolled, without discards
-//     g.freeRoad(1)                   build roads for nothing (false if impossible)
+// `does` is a list of steps, carried out in order:
+//   ['discard', n]            the player chooses n cards to lose (or all, if they hold fewer)
+//   ['pick', n]               the player takes any n resources from the bank
+//   ['gain', 'ore', n]        from the bank
+//   ['everyone', 'wheat', n]  every player gains from the bank
+//   ['loseRandom', n]         random cards
+//   ['loseAll'] / ['loseAll', 'wheat']
+//   ['loseRoad']              the player chooses one of their roads
+//   ['loseTown']              the player chooses a settlement, or if they only have cities, a city to downgrade
+//   ['noProduction', 'sheep', n]   for the next n rolls
+//   ['robber'] / ['freeRoad', n] / ['sorcerer']
+// `keep: true` means the card goes to the player's hand instead of happening at once.
+//
+// Artwork goes in the window at the top of the card: assets/cards/fortune-<key>.png
 
 export const FORTUNE = {
-  turnip: { name: 'A Fine Turnip', text: 'Someone will want it. Take 1 random resource.', copies: 3, play: g => g.take(g.me, 'any', 1) },
-  clerk: { name: 'A Drunken Clerk', text: 'He counted wrong, in your favour. Take 2 random resources.', copies: 2, play: g => g.take(g.me, 'any', 2) },
-  harvest: { name: 'A Kind Harvest', text: 'Everyone takes 1 wheat. Nobody trusts it.', copies: 2, play: g => g.everyone.forEach(p => g.take(p, 'wheat', 1)) },
-  rats: { name: 'Rats', text: 'Lose 1 random resource.', copies: 3, play: g => g.lose(g.me, 1) },
-  tipoff: { name: 'A Tip-off', text: 'You know where the robber sleeps. Move him.', copies: 1, play: g => g.moveRobber() },
-  crew: { name: 'A Lost Road Crew', text: 'Build 1 road for free. If you cannot, take 1 wood.', copies: 1, play: g => g.freeRoad(1) || g.take(g.me, 'wood', 1) },
+  ugly: { copies: 5, text: "A peasant thinks you're ugly. Discard a card and go cry about it someplace else.", does: [['discard', 1]] },
+  sewers: { copies: 3, text: "The neighborhood sewerage isn't working. People are pooping in the streets. They're not happy. As their master, give them all your in-hand resources to ease their anger.", does: [['loseAll']] },
+  affair: { copies: 3, keep: true, text: "Your wife is having an affair with the robber. You could tell the robber's wife, but you'd rather blackmail him. Reveal this card to steal one resource from the player moving the robber." },
+  earthquake: { copies: 2, text: 'The mighty gods are making the earth shake and shiver. Your roads are no match against an earthquake. Lose one road.', does: [['loseRoad']] },
+  silos: { copies: 2, text: "Some crazy peasant is on a rampage setting your town's silos on fire. Lose all your wheat.", does: [['loseAll', 'wheat']] },
+  king: { copies: 5, text: 'The king is happy with your work on the island. He sends his regards, and some well deserved supplies. Take three resources of your choice from the bank.', does: [['pick', 3]] },
+  riot: { copies: 2, text: "Lowlife peasants not happy with Macron's rule are setting the caravan stops on fire and vandalizing the city market. Discard three cards but take a brick (they threw it at you, might as well keep it).", does: [['discard', 3], ['gain', 'brick', 1]] },
+  daughter: { copies: 3, text: 'Somehow, your daughter managed to marry a wealthy Prince. Pick 3 resources of your choice.', does: [['pick', 3]] },
+  rocks: { copies: 2, text: "Some peasants are throwing rocks at your castle because you're not \u201ctreating them right\u201d. Now you have rocks. Draw two rocks.", does: [['gain', 'ore', 2]] },
+  rinderpest: { copies: 1, text: "The European Rinderpest is decimating cattle populations. Sheep pastures won't produce for the next 4 rolls of the dice.", does: [['noProduction', 'sheep', 4]] },
+  plague: { copies: 1, text: 'The plague is hitting your colonies. Lose one settlement. If you only have cities, degrade one to a settlement.', does: [['loseTown']] },
+  elNino: { copies: 1, text: 'El Ni\u00f1o weather brought sunny skies all summer. Everyone draws one wheat and one sheep.', does: [['everyone', 'wheat', 1], ['everyone', 'sheep', 1]] },
+  sorcerer: { copies: 5, text: 'A sorcerer is doing some weird incantations in front of your house. Should you trust him?', does: [['sorcerer']] },
+  tipoff: { copies: 3, text: "You got tipped off. You know where the robber lives. Go pay him a visit, then move him where you'd like.", does: [['robber']] },   // copies not specified yet
+  workers: { copies: 3, text: 'A new force of enslaved workers just arrived. Build one road for free.', does: [['freeRoad', 1]] },
+  rats: { copies: 3, text: 'Rats. An infestation. Lose one random resource.', does: [['loseRandom', 1]] },
+};
+// The sorcerer: chance that trusting him goes well, and both outcomes.
+export const SORCERER = {
+  goodChance: 1 / 3,
+  bad: { text: 'It was a bad spell. Discard a card.', does: [['discard', 1]] },
+  good: { text: 'Good call. Turns out he was praying for your comeback. Discard one card, and pick three of your choice.', does: [['discard', 1], ['pick', 3]] },
 };
