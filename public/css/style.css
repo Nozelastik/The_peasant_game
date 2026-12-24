@@ -36,7 +36,7 @@ img { display: block; }
 .huge { font: 700 27px/1 var(--display); padding: 13px 30px 15px; }
 .link { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; padding: 2px 6px; }
 .corner { position: absolute; right: 18px; top: 18px; font-size: 16px; padding: 4px 12px 5px; }
-.corner.left { right: auto; left: 18px; }
+.corner.west { right: auto; left: 18px; } .setup-screen .corner.west { font-size: 13px; padding: 1px 9px 3px; border-width: 1.5px; }
 
 /* ---------- title and proclamation ---------- */
 .backdrop { position: absolute; inset: 0; background-size: cover; background-position: center; }
@@ -119,7 +119,7 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 .face { width: 40px; height: 40px; flex: none; object-fit: contain; }
 .raft h3 { flex: 1; min-width: 0; font-size: 21px; line-height: .95; overflow-wrap: break-word; color: #fff3d6; text-shadow: 0 1px 0 var(--ink), 0 2px 3px #000a; padding-bottom: 3px; }
 .vp { display: grid; justify-items: center; line-height: 1; background: var(--c); color: #fff; border: 2px solid var(--ink); border-radius: 50% 46% 52% 48%; width: 46px; height: 42px; align-content: center; flex: none; }
-.vp b { font: 800 25px/.8 var(--display); } .vp small { font-size: 13px; font-weight: 600; line-height: 1; margin-top: 2px; }
+.vp b { font: 800 25px/.8 var(--display); }
 .hold-cards { display: flex; gap: 9px; align-items: end; padding-bottom: 3px; }
 .fan { position: relative; height: calc(var(--mini) * 1.44); width: calc(var(--mini) + max(0, var(--n) - 1) * 7px); }
 .slot.none { height: calc(var(--mini) * 1.4); border: 2px dashed #1d171277; border-radius: 4px; }
@@ -131,7 +131,7 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 .award { background: var(--straw); border: 2px solid var(--ink); border-radius: 3px 6px 4px 7px; padding: 0 7px 1px; font-weight: 600; font-size: 14px; }
 .note { font-size: 14px; color: #fff3d6; text-shadow: 0 1px 2px #000; line-height: 1.2; }
 .played { display: flex; flex-wrap: wrap; gap: 4px; align-items: end; margin-left: auto; min-width: 20px; }
-@media (max-height: 900px) { .others[style*="--count: 5"] .raft { gap: 3px; padding-block: 4px 5px; } .others[style*="--count: 5"] .face { width: 30px; height: 30px; } .others[style*="--count: 5"] .vp { width: 38px; height: 32px; } .others[style*="--count: 5"] .vp small { display: none; } }
+@media (max-height: 900px) { .others[style*="--count: 5"] .raft { gap: 3px; padding-block: 4px 5px; } .others[style*="--count: 5"] .face { width: 30px; height: 30px; } .others[style*="--count: 5"] .vp { width: 38px; height: 32px; } }
 
 .raft.own { flex-direction: row; align-items: center; gap: 18px; padding: 10px 14px; overflow: visible; min-height: 148px; }
 .ident { display: grid; gap: 9px; width: 212px; flex: none; } .own .face { width: 50px; height: 50px; } .own .vp { width: 54px; height: 50px; } .own .vp b { font-size: 31px; }
@@ -212,7 +212,7 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 /* the piles take what room there is, between the other players and your own board */
 .piles { display: flex; justify-content: space-evenly; flex: 0 1000 142px; min-height: 124px; padding-top: 9px; container-type: size; }
 .pile { --w: clamp(40px, min(27cqw, (100cqh - 38px) / 1.4), 68px); position: relative; width: var(--w); height: calc(var(--w) * 1.4); }
-.pile .card { position: absolute; width: var(--w); left: calc(var(--i) * 2px); top: calc(var(--i) * -2.5px); box-shadow: 0 1px 2px #000c, 1px 1px 0 #1d1712; } .pile > span { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-46%); white-space: nowrap; font-size: 16px; line-height: 1.1; }
+.pile .card { position: absolute; width: var(--w); left: calc(var(--i) * 2px); top: calc(var(--i) * -2.5px); box-shadow: 0 1px 2px #000c, 1px 1px 0 #1d1712; } .pile > span { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-46%); white-space: nowrap; font-size: 16px; line-height: 1.1; text-shadow: 0 1px 3px #000, 0 0 5px #000; }
 .actions { margin-top: auto; display: grid; gap: 5px; flex: none; }
 .act { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 3px 11px 4px; text-align: left; font-weight: 600; font-size: 18px; line-height: 1.1; background: var(--paper) var(--img-paper, none); color: var(--ink); border: 2px solid var(--ink); border-radius: 4px 7px 5px 6px; box-shadow: 0 3px 5px #0007; transition: transform .12s; }
 .act:not(.dim):hover { transform: translateX(-5px); background-color: var(--paper-lit); } .act.dim { filter: brightness(.62) saturate(.6); box-shadow: none; } .act.on { background: var(--straw); transform: translateX(-9px); } .act.end { justify-content: center; font: 700 22px/1 var(--display); padding: 7px 0 9px; } .act.end:not(.dim) { background: var(--revolt); color: #fff2d8; }
@@ -228,6 +228,7 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 /* ---------- popups ---------- */
 dialog { border: 0; padding: 10px; background: none; color: var(--ink); max-width: min(680px, 100vw); max-height: 100dvh; overflow: auto; margin: auto; } dialog::backdrop { background: #120c08a6; }
 .popup .sheet { animation: slap .2s ease-out; } .popup .sheet::before { content: ""; position: absolute; top: 9px; left: 50%; width: 13px; height: 13px; border-radius: 50%; background: #4c5254; border: 2px solid var(--ink); box-shadow: 0 3px 3px #0006; }
+.popup.verdict .sheet { max-width: 520px; } .popup.verdict h2 { font-size: 30px; line-height: 1.08; } .popup.verdict .popup-body > p:first-child { font-size: 17px; }
 .popup .sheet { padding-top: 34px; min-width: min(350px, 94vw); } .popup-body { display: grid; gap: 12px; } .popup-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 20px; }
 .handover::backdrop { background: #1f150e; } .handover .sheet, .reveal .sheet, .victory .sheet { text-align: center; } .handover .face { width: 130px; height: 130px; margin: 0 auto; } .handover .popup-actions, .reveal .popup-actions, .victory .popup-actions { justify-content: center; }
 .reveal .card { width: 210px; margin: 0 auto; transform: rotate(-1.5deg); } .reveal p { max-width: 21em; margin: 0 auto; }

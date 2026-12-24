@@ -55,7 +55,6 @@ function tone(t, dur, from, to, type, vol) {
 }
 const SYNTH = {
   dice() { [0, 0.09, 0.2, 0.38, 0.43, 0.62, 0.74, 0.9].forEach((t, i) => { noise(t, 0.05, 1500 + Math.random() * 1400, 3, 0.8 - i * 0.07); tone(t, 0.05, 260, 130, 'triangle', 0.16 - i * 0.015); }); },
-  card() { noise(0, 0.13, 3400, 0.8, 0.28); },
   draw() { noise(0, 0.22, 2400, 0.7, 0.32); noise(0.3, 0.08, 1100, 1.5, 0.45); },
   build() { [0, 0.16].forEach(t => { noise(t, 0.06, 900, 2, 1); tone(t, 0.1, 190, 85, 'square', 0.1); }); },
   coin() { [0, 0.08].forEach(t => { tone(t, 0.3, 1900, 1850, 'sine', 0.08); tone(t, 0.22, 2850, 2800, 'sine', 0.05); }); },

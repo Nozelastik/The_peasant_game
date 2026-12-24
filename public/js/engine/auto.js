@@ -30,7 +30,7 @@ export function autoAction(s, p, rng) {
     case 'loseRoad': return { type: 'loseRoad', at: shuffle(Object.keys(s.roads).map(Number).filter(e => s.roads[e] === p), rng)[0] };
     case 'loseTown': return { type: 'loseTown', at: plagueSpots(s, p).sort((a, b) => cornerValue(s, a) - cornerValue(s, b))[0] };
     case 'promote': return { type: 'promote', at: legalCities(s, p).sort((a, b) => cornerValue(s, b) - cornerValue(s, a))[0] };
-    case 'sorcerer': return { type: 'sorcerer', trust: false };
+    case 'choice': return { type: 'choice', yes: false };
     case 'amend': return { type: 'keepRoads' };
     case 'freeRoads': return { type: 'finishRoads' };
     default: return { type: 'endTurn' };

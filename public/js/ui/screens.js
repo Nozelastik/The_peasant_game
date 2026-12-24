@@ -76,7 +76,7 @@ export function setupScreen(app, { start, back, code }) {
   const tabs = h('div.tabs', { role: 'tablist' }, [['create', 'CREATE GAME'], ['join', 'JOIN GAME']].map(([k, label]) => h('button', { type: 'button', role: 'tab', 'data-tab': k, onclick: () => { tab = k; draw(); } }, label)));
   const sl = savedLocal(), so = savedOnline();
   const resume = (sl || so) && h('div.resume', h('span', 'Unfinished business:'), so && h('button.plain', { type: 'button', onclick: () => start(new OnlineGame(so)) }, `Return to room ${so.code}`), sl && h('button.plain', { type: 'button', onclick: () => start(new LocalGame({ saved: sl })) }, `Resume: ${sl.setup.players.map(p => p.name).join(', ')}`));
-  app.replaceChildren(h('section.setup-screen', backdrop('backgrounds/peasant game war'), h('div.notice', tabs, h('div.sheet', resume, body)), h('button.plain.corner.left', { type: 'button', onclick: back }, 'Back to the intro'), soundButton()));
+  app.replaceChildren(h('section.setup-screen', backdrop('backgrounds/peasant game war'), h('div.notice', tabs, h('div.sheet', resume, body)), h('button.plain.corner.west', { type: 'button', onclick: back }, 'Back to the intro'), soundButton()));
   draw();
 }
 

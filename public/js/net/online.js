@@ -21,12 +21,17 @@ export class OnlineGame {
     if (this.over) return;
     const ws = (this.ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/rooms/${this.seat.code}/socket`));
     ws.onopen = () => { this.send({ type: 'hello', token: this.seat.token }); this.beat(); };
-    ws.onmessage = e => { this.heard = Date.now(); if (e.data !== 'pong') this.receive(JSON.parse(e.data)); };
-    ws.onclose = () => { if (this.over || ws !== this.ws) return; clearInterval(this.timer); this.setLink(false); setTimeout(() => this.connect(), Math.min(8000, 600 * 2 ** this.tries++)); };
+    ws.onmessage = e => { if (ws !== this.ws || ws.lost) return; this.heard = Date.now(); if (e.data !== 'pong') this.receive(JSON.parse(e.data)); };
+    ws.onclose = () => this.lost(ws);
+  }
+  // Do not wait for the browser to finish closing a dead connection: that can take a while.
+  lost(ws) {
+    if (this.over || ws !== this.ws || ws.lost) return;
+    ws.lost = true; clearInterval(this.timer); this.setLink(false); setTimeout(() => this.connect(), Math.min(8000, 600 * 2 ** this.tries++));
   }
   beat() {
     clearInterval(this.timer); this.heard = Date.now();
-    this.timer = setInterval(() => { if (Date.now() - this.heard > 32000) return this.ws.close(); if (this.ws.readyState === 1) this.ws.send('ping'); }, 12000);
+    this.timer = setInterval(() => { if (Date.now() - this.heard > 32000) { const ws = this.ws; ws.close(); return this.lost(ws); } if (this.ws.readyState === 1) this.ws.send('ping'); }, 12000);
   }
   setLink(ok) { if (this.linked !== ok) { this.linked = ok; this.onlink?.(ok); } }
   receive(m) {
@@ -35,7 +40,11 @@ export class OnlineGame {
     if (m.type === 'game') { const first = !this.last; this.last = m.view; this.onupdate?.({ view: m.view, events: m.events, first }); }
     if (m.type === 'error') this.onerror?.(m.message);
   }
-  send(m) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); else this.onerror?.('Not connected. Trying to get back in…'); }
+  send(m) {
+    if (this.ws.readyState === 1) return this.ws.send(JSON.stringify(m));
+    if (this.ws.readyState > 1) this.lost(this.ws);
+    this.onerror?.('Not connected. Trying to get back in…');
+  }
   open() { if (this.last) this.onupdate({ view: this.last, events: [], first: true }); }
   act(action) { this.send({ type: 'act', action }); }
   get flock() { return fetch('/api/flock').then(r => r.json()).then(d => d.flock); }

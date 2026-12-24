@@ -14,6 +14,7 @@ export class LocalGame {
     this.kind = 'local';
     this.setup = setup || saved.setup;
     for (const p of saved?.state.players || []) p.kept = p.kept.map(k => (k.card ? k : { card: k, ready: 0 }));      // games saved when there was one kind of kept card
+    if (saved?.state && !saved.state.droughts) { const s = saved.state; s.droughts = s.drought ? [{ ...s.drought, card: 'rinderpest' }] : []; if (s.phase === 'sorcerer') s.phase = 'choice'; if (s.todo) s.todo = s.todo.map(t => (t[0] === 'sorcerer' ? ['choice'] : t)); }      // and before there were two droughts
     this.state = saved?.state || createGame({ ...this.setup, flock: localFlock().map(x => x.name) });
     this.viewer = mustAct(this.state)[0] ?? this.state.winner ?? 0;
     this.save();

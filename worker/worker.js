@@ -132,7 +132,7 @@ export class Room extends DurableObject {
     this.sendRoom();
     if (this.data.game) this.sendGame(ws, p, []);
   }
-  webSocketClose(ws) { return this.dropped(ws); }
+  webSocketClose(ws) { try { ws.close(1000); } catch { /* already closed */ } return this.dropped(ws); }
   webSocketError(ws) { return this.dropped(ws); }
   async dropped(ws) {
     const p = this.data?.players.find(x => x.id === ws.deserializeAttachment()?.id);

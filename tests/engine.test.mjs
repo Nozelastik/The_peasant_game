@@ -339,10 +339,10 @@ test('extorting closes the desert for that robber move', () => {
   no(t, 0, { type: 'moveRobber', at: d }, /extortionists/);
 });
 /* ---------- fortune cards ---------- */
-const COPIES = { ugly: 5, sewers: 3, affair: 3, lord: 2, taxes: 3, earthquake: 2, silos: 2, king: 5, riot: 2, daughter: 3, panhandler: 3, rocks: 2, rinderpest: 1, plague: 1, elNino: 1, sorcerer: 5, tipoff: 3, workers: 3, rats: 3 };
+const COPIES = { ugly: 5, sewers: 3, affair: 3, lord: 2, taxes: 3, earthquake: 2, silos: 2, king: 5, riot: 2, daughter: 3, panhandler: 3, rocks: 2, rinderpest: 1, fire: 1, plague: 1, elNino: 1, sorcerer: 5, beach: 5, tipoff: 3, workers: 3, rats: 3 };
 const draw = (card, hand = {}, seed = 2) => { const s = blank(); s.buildings[20] = { p: 0, type: 'settlement' }; s.buildings[45] = { p: 0, type: 'settlement' }; give(s, 0, { wheat: 1, ...hand }); if (hand.wheat) give(s, 0, { wheat: 1 }); s.fortune = [card]; return act(s, 0, { type: 'fortune', pay: 'wheat' }, seeded(seed)); };
 test('fortune: copies, cost, two per turn, used cards come back', () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(FORTUNE).map(([k, c]) => [k, c.copies])), COPIES); assert.equal(newGame().fortune.length, 52);
+  assert.deepEqual(Object.fromEntries(Object.entries(FORTUNE).map(([k, c]) => [k, c.copies])), COPIES); assert.equal(newGame().fortune.length, 58);
   const s = blank(); give(s, 0, { wheat: 1, wood: 3 }); s.fortune = ['rocks', 'rocks']; s.fortuneUsed = ['king'];
   no(s, 0, { type: 'fortune', pay: 'ore' });
   let t = act(s, 0, { type: 'fortune', pay: 'wheat' }); no(t, 0, { type: 'fortune', pay: 'wheat' }, /no wheat/); t = act(t, 0, { type: 'fortune', pay: 'wood' });
@@ -380,10 +380,31 @@ test('fortune: rinderpest stops sheep for exactly four rolls', () => {
   for (let i = 0; i < 5; i++) { const before = s.players[0].res.sheep; s.phase = 'roll'; s.rolled = false; s = R.apply(s, s.turn, { type: 'roll' }, dice(x, y)).state; assert.equal(s.players[0].res.sheep - before, i < 4 ? 0 : 1, 'roll ' + (i + 1)); }
 });
 test('fortune: the sorcerer is bad two times out of three, and free to refuse', () => {
-  let s = draw('sorcerer', { ore: 2 }); assert.equal(s.phase, 'sorcerer'); assert.equal(R.count(act(s, 0, { type: 'sorcerer', trust: false }).players[0].res), 2);
-  const bad = R.apply(s, 0, { type: 'sorcerer', trust: true }, () => 0.5).state; assert.deepEqual(bad.discards, { 0: 1 }); assert.equal(act(bad, 0, { type: 'discard', res: { ore: 1 } }).phase, 'main');
-  let good = R.apply(s, 0, { type: 'sorcerer', trust: true }, () => 0.1).state; good = act(good, 0, { type: 'discard', res: { ore: 1 } }); assert.equal(good.phase, 'pick'); assert.equal(good.picks, 3);
-  const rng = seeded(77); let lucky = 0; for (let i = 0; i < 3000; i++) if (R.apply(s, 0, { type: 'sorcerer', trust: true }, rng).events[0].answer === 'good') lucky++; assert.ok(Math.abs(lucky / 3000 - 1 / 3) < 0.03);
+  let s = draw('sorcerer', { ore: 2 }); assert.equal(s.phase, 'choice'); assert.equal(R.count(act(s, 0, { type: 'choice', yes: false }).players[0].res), 2);
+  const bad = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.5).state; assert.deepEqual(bad.discards, { 0: 1 }); assert.equal(act(bad, 0, { type: 'discard', res: { ore: 1 } }).phase, 'main');
+  let good = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.1).state; good = act(good, 0, { type: 'discard', res: { ore: 1 } }); assert.equal(good.phase, 'pick'); assert.equal(good.picks, 3);
+  const rng = seeded(77); let lucky = 0; for (let i = 0; i < 3000; i++) if (R.apply(s, 0, { type: 'choice', yes: true }, rng).events[0].answer === 'good') lucky++; assert.ok(Math.abs(lucky / 3000 - 1 / 3) < 0.03);
+});
+test('fortune: the beach gives a sheep two times out of three, otherwise takes a random card', () => {
+  const s = draw('beach', { ore: 2 }); assert.equal(s.phase, 'choice'); no(s, 0, { type: 'endTurn' }, /yes or no/);
+  const stay = act(s, 0, { type: 'choice', yes: false }); assert.deepEqual(stay.players[0].res, s.players[0].res); assert.equal(stay.phase, 'main');
+  const good = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.5).state; assert.deepEqual(good.players[0].res, res({ ore: 2, sheep: 1 })); assert.equal(good.phase, 'main');
+  const bad = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.9).state; assert.deepEqual(bad.players[0].res, res({ ore: 1 })); assert.equal(bad.phase, 'main');
+  assert.equal(R.count(R.apply(draw('beach'), 0, { type: 'choice', yes: true }, () => 0.9).state.players[0].res), 0, 'nothing to lose');
+  const rng = seeded(78); let lucky = 0; for (let i = 0; i < 3000; i++) if (R.apply(s, 0, { type: 'choice', yes: true }, rng).events[0].answer === 'good') lucky++; assert.ok(Math.abs(lucky / 3000 - 2 / 3) < 0.03);
+});
+test("fortune: St. Anthony's fire stops wheat for four turns, doubles included, next to a rinderpest", () => {
+  let s = draw('fire'); s.droughts.push({ res: 'sheep', card: 'rinderpest', rolls: 2 }); s.friendlyUsed = true;
+  const h = s.hexes.findIndex(x => x.terrain === 'wheat' && x.number === 9 || x.terrain === 'wheat' && x.number > 3 && x.number < 11 && x.number !== 7), n = s.hexes[h].number;
+  s.buildings = { [GEO.hexes[h].vertices[0]]: { p: 0, type: 'settlement' } }; s.robber = (h + 1) % 19;
+  const pair = n % 2 ? [Math.max(1, n - 6), n - Math.max(1, n - 6)] : [n / 2 - 1, n / 2 + 1];
+  for (let turn = 1; turn <= 5; turn++) {
+    s.phase = 'main'; s.rolled = true; s = act(s, s.turn, { type: 'endTurn' });
+    if (turn <= 4) assert.match(R.droughtLeft(s, s.droughts.find(d => d.res === 'wheat')), new RegExp(`^${5 - turn} more turn`));
+    for (let again = 0; again < 2; again++) { const had = s.players[0].res.wheat; s.phase = 'roll'; s.rolled = false; s = R.apply(s, s.turn, { type: 'roll' }, dice(...pair)).state; assert.equal(s.players[0].res.wheat - had, turn <= 4 ? 0 : 1, `turn ${turn}`); }
+    if (turn === 1) assert.deepEqual(s.droughts.map(d => d.res), ['wheat'], 'the rinderpest ended by itself');
+  }
+  assert.deepEqual(s.droughts, []);
 });
 test('fortune: blackmail is kept, secret, and only works on whoever just moved the robber', () => {
   let s = draw('affair'); assert.deepEqual(s.players[0].kept.map(k => k.card), ['affair']); assert.equal(s.phase, 'main');

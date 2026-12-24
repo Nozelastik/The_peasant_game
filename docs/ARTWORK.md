@@ -23,7 +23,7 @@ The number sits in the middle, so keep the centre calm. The board is tilted, so 
 |---|---|
 | `wood` `brick` `sheep` `wheat` `ore` | **Only the resource**, a `.png` with a transparent background, about 800 px on its longest side. The game centres it above the name. Crop it tight: empty margins make it look smaller |
 | `dev-knight` `dev-roadBuilding` `dev-yearOfPlenty` `dev-monopoly` `dev-victoryPoint` | **Only the picture for the window at the top**, 1000 × 724 px. The game prints the title and the joke underneath |
-| `fortune-ugly` `fortune-sewers` `fortune-affair` `fortune-lord` `fortune-taxes` `fortune-earthquake` `fortune-silos` `fortune-king` `fortune-riot` `fortune-daughter` `fortune-panhandler` `fortune-rocks` `fortune-rinderpest` `fortune-plague` `fortune-elNino` `fortune-sorcerer` `fortune-tipoff` `fortune-workers` `fortune-rats` | The same kind of window, 1000 × 724 px. The game prints the text underneath |
+| `fortune-ugly` `fortune-sewers` `fortune-affair` `fortune-lord` `fortune-taxes` `fortune-earthquake` `fortune-silos` `fortune-king` `fortune-riot` `fortune-daughter` `fortune-panhandler` `fortune-rocks` `fortune-rinderpest` `fortune-fire` `fortune-plague` `fortune-elNino` `fortune-sorcerer` `fortune-beach` `fortune-tipoff` `fortune-workers` `fortune-rats` | The same kind of window, 1000 × 724 px. The game prints the text underneath |
 | `frame-wood` … `frame-ore`, `dev`, `fortune` | The blank cards themselves, 300 × 420, if you want another frame. A resource frame includes its name |
 | `back-resource` `back-dev` `back-fortune` | The backs |
 | `shine` | Optional transparent layer over every front: foil, dirt, stains |
@@ -57,7 +57,7 @@ An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted 
 
 ## Sounds: `public/assets/sfx/`
 
-`dice` `card` `draw` `build` `coin` `robber` `steal` `turn` `offer` `award` `bad` `victory`. Missing ones are synthesised.
+`dice` `card` `draw` `build` `coin` `robber` `steal` `turn` `offer` `award` `bad` `victory`. Missing ones are synthesised, except `card` (cards moving, picking cards), which is silent unless you add a file.
 
 The proclamation is `public/assets/narration/proclamation.mp3`. If you record it again, adjust the start of each line in `NARRATION_AT`, at the top of `public/js/flavour.js`.
 

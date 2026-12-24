@@ -101,6 +101,7 @@ try {
 
   // 2. three browsers, one room
   const pages = await Promise.all(['Ada', 'Bram', 'Cleo'].map(n => newPage(n)));
+  for (const p of pages) await p.addInitScript(() => { window.WebSocket = class extends WebSocket { constructor(...a) { super(...a); window.__ws = this; } }; });
   await toSetup(pages[0]); await pages[0].fill('.field:has-text("Your name") input', 'Ada'); await pages[0].click('.choice:has-text("Knight")'); await pages[0].click('text=Open the room');
   const code = (await pages[0].textContent('.codebox strong')).trim(); assert.match(code, /^[A-Z0-9]{6}$/);
   for (const p of pages.slice(1)) { await toSetup(p, `?room=${code}`); assert.equal(await p.inputValue('input.code'), code); await p.fill('.field:has-text("Your name") input', p.who); await p.click('button:has-text("Join the game")'); await p.waitForSelector('.codebox'); }
@@ -112,7 +113,14 @@ try {
   // reload one browser in mid-game: it must land back in its own seat
   const seat = await pages[1].textContent('.own h3'); await pages[1].reload(); await toSetup(pages[1]); await pages[1].click(`text=Return to room ${code}`); await pages[1].waitForSelector('.own h3');
   assert.equal(await pages[1].textContent('.own h3'), seat); console.log('ok  reload put', seat, 'back in the same seat');
-  await playAll(pages); await wait(600);
+  // from here on the network is terrible: every so often somebody's connection dies just before they act,
+  // and once for certain while a window that must be answered is open
+  let drops = 0, forced = 0;
+  const flaky = async n => {
+    for (const p of pages) if (await p.evaluate(sure => { const must = !!document.querySelector('dialog.steal, dialog.verdict, dialog:has(.picker)'); if (!(sure ? must : Math.random() < 0.004)) return 0; window.__ws.close(); return must ? 2 : 1; }, n % 40 === 0).then(x => { if (x === 2) forced++; return x; })) drops++;
+    return false;
+  };
+  await playAll(pages, { until: flaky }); await wait(600); console.log(`ok  survived ${drops} dropped connections, ${forced} of them with a window open`);
   const boards = await Promise.all(pages.map(p => p.evaluate(() => [document.querySelectorAll('.building').length, document.querySelectorAll('.board .road').length, document.querySelector('.robber').getAttribute('transform')].join('|'))));
   assert.equal(new Set(boards).size, 1, 'boards differ: ' + boards);
   const champ = (await Promise.all(pages.map(async p => [p, await p.$('.sheepform input')]))).filter(x => x[1]); assert.equal(champ.length, 1, 'only the winner names a sheep');

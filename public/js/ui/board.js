@@ -118,7 +118,7 @@ export function createBoard(host, view) {
 
   function render(v, quiet) {
     const colour = p => v.players[p].colour;
-    svg.querySelectorAll('[data-land]').forEach(e => e.classList.toggle('dry', e.dataset.land === v.drought?.res));
+    svg.querySelectorAll('[data-land]').forEach(e => e.classList.toggle('dry', v.droughts.some(d => d.res === e.dataset.land)));
     for (const [at, b] of builds) if (!v.buildings[at]) { b.el.remove(); builds.delete(at); }        // taken by the plague
     for (const [e, el] of roads) if (v.roads[e] === undefined) { el.remove(); roads.delete(e); }      // moved, or lost
     // Roads and houses share one layer, back to front, so a road running toward you passes in front of its house.
@@ -171,18 +171,29 @@ export function createBoard(host, view) {
   // where something is on the screen, in page pixels
   function pointOf(kind, id) {
     const q = kind === 'hex' ? GEO.hexes[id] : kind === 'road' ? GEO.edges[id] : GEO.vertices[id];
-    const p = new DOMPoint(X(q.x), top(q.y) - (kind === 'hex' ? 0 : 8)).matrixTransform(cam.getScreenCTM());
+    const p = new DOMPoint(X(q.x) * z + tx, (top(q.y) - (kind === 'hex' ? 0 : 8)) * z + ty).matrixTransform(screen());
     return { x: p.x, y: p.y };
   }
 
   /* ----- zoom and pan ----- */
+  // Redrawing the whole board for every step is far too slow. While your fingers move, the finished
+  // picture is stretched and slid by the graphics card; when they rest, the board is redrawn sharp.
   let z = 1, tx = 0, ty = 0, dragged = false, onmove = () => {};
+  let drawn = { z, tx, ty }, held = null, tick = 0, rest = 0;    // drawn = camera of the finished picture, held = the same plus its place on the screen
   const fingers = new Map(); let pinch = 0;
-  const setCam = () => { const m = 640 * z, n = 480 * z; tx = Math.max(-m, Math.min(m, tx)); ty = Math.max(-n, Math.min(n, ty)); cam.setAttribute('transform', `translate(${tx} ${ty}) scale(${z})`); onmove(); };
-  const toSvg = (x, y) => new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
-  const zoomAt = (k, x, y) => { const p = toSvg(x, y), nz = Math.max(0.7, Math.min(3.2, z * k)); tx = p.x - ((p.x - tx) * nz) / z; ty = p.y - ((p.y - ty) * nz) / z; z = nz; setCam(); };
+  const screen = () => held?.m || svg.getScreenCTM();
+  const clampCam = () => { const m = 640 * z, n = 480 * z; tx = Math.max(-m, Math.min(m, tx)); ty = Math.max(-n, Math.min(n, ty)); };
+  const redraw = () => { clearTimeout(rest); cancelAnimationFrame(tick); tick = 0; held = null; svg.style.transform = svg.style.willChange = ''; clampCam(); drawn = { z, tx, ty }; cam.setAttribute('transform', `translate(${tx} ${ty}) scale(${z})`); onmove(); };
+  const stretch = () => { tick = 0; const k = z / held.z, u = held.m.a; svg.style.transform = `translate(${(tx - held.tx * k) * u}px, ${(ty - held.ty * k) * u}px) scale(${k})`; onmove(); };
+  const setCam = () => {
+    if (!held) { const m = svg.getScreenCTM(), r = svg.getBoundingClientRect(); held = { ...drawn, m }; svg.style.willChange = 'transform'; svg.style.transformOrigin = `${m.e - r.x}px ${m.f - r.y}px`; }
+    clampCam(); tick ||= requestAnimationFrame(stretch); clearTimeout(rest); rest = setTimeout(redraw, 160);
+  };
+  const toSvg = (x, y) => new DOMPoint(x, y).matrixTransform(screen().inverse());
+  const zoomAt = (k, x, y, then = setCam) => { const p = toSvg(x, y), nz = Math.max(0.7, Math.min(3.2, z * k)); tx = p.x - ((p.x - tx) * nz) / z; ty = p.y - ((p.y - ty) * nz) / z; z = nz; then(); };
   const mid = () => { const r = svg.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
-  svg.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0014)), e.clientX, e.clientY); }, { passive: false });
+  // A trackpad pinch arrives as many tiny wheel steps with ctrlKey set; a mouse wheel as a few big ones.
+  host.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(e.ctrlKey ? -Math.max(-25, Math.min(25, e.deltaY)) * 0.01 : -e.deltaY * (e.deltaMode ? 0.05 : 0.0014)), e.clientX, e.clientY); }, { passive: false });
   svg.addEventListener('pointerdown', e => { if (!fingers.size) dragged = false; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }); pinch = 0; });
   svg.addEventListener('pointermove', e => {
     const f = fingers.get(e.pointerId); if (!f) return;
@@ -190,12 +201,12 @@ export function createBoard(host, view) {
     if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch = d; dragged = true; return; }
     if (!dragged && Math.hypot(f.x - f.sx, f.y - f.sy) < 7) return;
     if (!dragged) { dragged = true; try { svg.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } }
-    const k = 1 / svg.getScreenCTM().a; tx += (f.x - ox) * k; ty += (f.y - oy) * k; setCam();
+    const k = 1 / screen().a; tx += (f.x - ox) * k; ty += (f.y - oy) * k; setCam();
   });
   const up = e => { fingers.delete(e.pointerId); pinch = 0; };
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) svg.addEventListener(ev, up);
   const [zin, zout, home] = host.querySelectorAll('.zoom button');
-  zin.onclick = () => zoomAt(1.3, ...mid()); zout.onclick = () => zoomAt(1 / 1.3, ...mid()); home.onclick = () => { z = 1; tx = ty = 0; setCam(); };
+  zin.onclick = () => zoomAt(1.3, ...mid(), redraw); zout.onclick = () => zoomAt(1 / 1.3, ...mid(), redraw); home.onclick = () => { z = 1; tx = ty = 0; redraw(); };
 
   return { render, lift, spots, ghost, pointOf, flash, onCamera: f => { onmove = f; } };
 }

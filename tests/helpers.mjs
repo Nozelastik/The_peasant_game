@@ -25,7 +25,7 @@ export function botAction(s, p, rng) {
   const me = s.players[p];
   if (s.extort?.to === p) return { type: 'answerExtort', pay: me.res[s.extort.want] > 0 && rng() < 0.6 };
   if (s.phase === 'robber' && rng() < 0.4) { const t = R.extortTargets(s); if (t.length) return { type: 'extort', to: t[Math.floor(rng() * t.length)], want: RESOURCES[Math.floor(rng() * 5)] }; }
-  if (s.phase === 'sorcerer') return { type: 'sorcerer', trust: rng() < 0.7 };
+  if (s.phase === 'choice') return { type: 'choice', yes: rng() < 0.7 };
   if (s.phase === 'steal') { const from = R.robberVictims(s, p)[0]; return { type: 'steal', from, card: Math.floor(rng() * R.handSize(s.players[from])) }; }
   if (s.phase === 'amend' && rng() < 0.3) { const from = +Object.keys(s.roads).find(e => s.roads[e] === p), to = R.amendSpots(s, p, from); if (to.length) return { type: 'amendRoad', from, to: to[Math.floor(rng() * to.length)] }; }
   if (s.phase === 'main' || s.phase === 'roll') {

@@ -6,7 +6,7 @@
 //   viewFor(state, playerIndex)   what that player is allowed to see
 
 import { RESOURCES, COSTS, MODES, MAX_PLAYERS, FORTUNE_COST } from './config.js';
-import { FORTUNE, SORCERER } from './fortune.js';
+import { FORTUNE, CHOICES } from './fortune.js';
 import { GEO, otherEnd } from './geometry.js';
 
 export class RuleError extends Error {}
@@ -64,7 +64,7 @@ export function createGame({ mode = 'peasant', players, flock = [] }, rng = secu
     extort: null, asked: [], spared: [],      // house rule: extortion, reset at every robber move
     mover: null,                              // who last moved the robber, for blackmail
     todo: [], picks: 0, why: null,            // steps of a fortune card still to do
-    drought: null,                            // { res, rolls } while something does not produce
+    droughts: [],                             // things that do not produce: { res, card, rolls } or { res, card, until: turn number }
     flock: flock.slice(-m.bankPerResource[big]), sheepAt: Array(m.bankPerResource[big]).fill(-1),   // -1 = in the bank
     discards: {}, afterDiscard: 'robber', offers: [], nextOffer: 1,
     longestRoad: { p: null, len: 0 }, largestArmy: { p: null, n: 0 },
@@ -238,7 +238,7 @@ export function apply(prev, p, action, rng = secureRandom) {
 const WRONG_PHASE = {
   roll: 'Roll the dice first.', discard: 'Waiting for players to discard.', robber: 'Move the robber first.',
   steal: 'Choose a card to steal first.', desertGift: 'Take your resource from the desert first.', amend: 'Finish the road amendment first.',
-  pick: 'Take your resources first.', loseRoad: 'Choose which road you lose first.', loseTown: 'Choose what the plague takes first.', sorcerer: 'Answer the sorcerer first.', promote: 'Choose which settlements become cities first.', freeRoads: 'Place your free roads first.', main: 'You have already rolled.',
+  pick: 'Take your resources first.', loseRoad: 'Choose which road you lose first.', loseTown: 'Choose what the plague takes first.', choice: 'Answer yes or no first.', promote: 'Choose which settlements become cities first.', freeRoads: 'Place your free roads first.', main: 'You have already rolled.',
   setupSettlement: 'Place a starting settlement first.', setupRoad: 'Place a road next to your new settlement first.',
 };
 
@@ -282,7 +282,7 @@ function updateLargestArmy(s, p, emit) {
 function produce(s, total, emit) {
   const due = s.players.map(zero), sources = s.players.map(() => []);
   s.hexes.forEach((h, i) => {
-    if (!pays(s, h.number, total) || i === s.robber || h.terrain === s.drought?.res) return;
+    if (!pays(s, h.number, total) || i === s.robber || s.droughts.some(d => d.res === h.terrain)) return;
     for (const v of GEO.hexes[i].vertices) {
       const b = s.buildings[v];
       if (!b) continue;
@@ -326,7 +326,13 @@ function steal({ s, p, rng, me, emit }, victim, card) {
 function startTurn(s, p, emit) {
   Object.assign(s, { turn: p, turnNo: s.turnNo + 1, phase: 'roll', rolled: false, devPlayed: false, freeRoads: 0, doubles: 0, fortunesDrawn: 0, offers: [], dice: null });
   emit({ t: 'turn', p });
+  endDroughts(s, emit, d => d.until < s.turnNo);
 }
+function endDroughts(s, emit, over) {
+  s.droughts = s.droughts.filter(d => { if (over(d)) emit({ t: 'droughtOver', res: d.res }); return !over(d); });
+}
+// How long a drought still lasts, the current turn included.
+export const droughtLeft = (s, d) => (d.rolls ? `${d.rolls} more roll${d.rolls > 1 ? 's' : ''}` : (n => `${n} more turn${n > 1 ? 's' : ''}`)(Math.min(d.until - s.turnNo + 1, d.turns)));
 function checkWinner({ s, emit }) {
   if (s.phase === 'over' || s.phase.startsWith('setup')) return;
   if (totalPoints(s, s.turn) < rulesOf(s).victoryPoints) return;   // you win on your own turn
@@ -372,19 +378,22 @@ function proceed(ctx) {
   const take = (i, res) => { for (const r of RESOURCES) res[r] = Math.min(res[r] || 0, s.bank[r]); if (count(res)) { gain(s, s.players[i], res); emit({ t: 'take', p: i, res }); } };
   const lose = res => { if (count(res)) { pay(s, me, res); emit({ t: 'lose', p, res }); } };
   while (s.todo.length) {
-    const [what, x, n] = s.todo.shift();
+    const [what, x, n, unit] = s.todo.shift();
     if (what === 'gain') take(p, { [x]: n });
     if (what === 'gainRandom') { const res = zero(); shuffle(RESOURCES.flatMap(r => Array(s.bank[r] ? x : 0).fill(r)), rng).slice(0, x).forEach(r => res[r]++); take(p, res); }
     if (what === 'everyone') s.players.forEach((_, i) => take(i, { [x]: n }));
     if (what === 'loseAll') lose(x ? { ...zero(), [x]: me.res[x] } : { ...me.res });
     if (what === 'loseRandom') { const res = zero(); shuffle(RESOURCES.flatMap(r => Array(me.res[r]).fill(r)), rng).slice(0, x).forEach(r => res[r]++); lose(res); }
-    if (what === 'noProduction') { s.drought = { res: x, rolls: n }; emit({ t: 'drought', p, res: x, rolls: n }); }
+    if (what === 'noProduction') {
+      s.droughts = s.droughts.filter(d => d.res !== x);
+      s.droughts.push({ res: x, card: s.why, ...(unit === 'turns' ? { turns: n, until: s.turnNo + n } : { rolls: n }) }); emit({ t: 'drought', p, res: x, card: s.why, n, unit });
+    }
     if (what === 'discard') { const k = Math.min(x, count(me.res)); if (k) { s.discards = { [p]: k }; s.afterDiscard = 'todo'; s.phase = 'discard'; return; } }
     if (what === 'pick') { s.picks = Math.min(x, count(s.bank)); if (s.picks) { s.phase = 'pick'; return; } }
     if (what === 'loseRoad' && Object.values(s.roads).includes(p)) { s.phase = 'loseRoad'; return; }
     if (what === 'loseTown' && plagueSpots(s, p).length) { s.phase = 'loseTown'; return; }
     if (what === 'freeRoad' && legalRoads(s, p).length) { s.freeRoads = x; s.phase = 'freeRoads'; return; }
-    if (what === 'sorcerer') { s.phase = 'sorcerer'; return; }
+    if (what === 'choice') { s.phase = 'choice'; return; }
     if (what === 'promote') { s.promotes = x; s.phase = 'promote'; return; }
     if (what === 'robber') { callRobber(s); return; }
   }
@@ -462,7 +471,8 @@ const ACTIONS = {
   roll: { phases: ['roll'], run(ctx) {
     const { s, emit } = ctx;
     rollDice(ctx);
-    if (s.drought && --s.drought.rolls < 1) { emit({ t: 'droughtOver', res: s.drought.res }); s.drought = null; }
+    for (const d of s.droughts) if (d.rolls) d.rolls--;
+    endDroughts(s, emit, d => d.rolls === 0);
   } },
   discard: { phases: ['discard'], anyone: true, run(ctx, a) {
     const { s, p, me, emit } = ctx, n = s.discards[p];
@@ -559,11 +569,12 @@ const ACTIONS = {
     emit({ t: 'townLost', p, at: a.at, was }); updateLongestRoad(s, emit);
     proceed(ctx);
   } },
-  sorcerer: { phases: ['sorcerer'], run(ctx, a) {
-    const { s, p, rng, emit } = ctx;
-    const answer = !a.trust ? 'no' : rng() < SORCERER.goodChance ? 'good' : 'bad';
-    emit({ t: 'sorcerer', p, answer });
-    if (a.trust) { s.why = 'sorcerer-' + answer; s.todo = structuredClone(SORCERER[answer].does); }
+  // The yes or no cards. s.why is the card, and then for example 'beach-good'.
+  choice: { phases: ['choice'], run(ctx, a) {
+    const { s, p, me, rng, emit } = ctx, card = s.why;
+    const answer = !a.yes ? 'no' : rng() < CHOICES[card].goodChance ? 'good' : 'bad';
+    emit({ t: 'choice', p, card, answer, empty: !count(me.res) });
+    if (a.yes) { s.why = `${card}-${answer}`; s.todo = structuredClone(CHOICES[card][answer].does); }
     proceed(ctx);
   } },
   // Kept fortune cards that you use on your own turn.
@@ -587,7 +598,7 @@ const ACTIONS = {
     if (--s.promotes < 1) proceed(ctx);
   } },
   // The affair: take a card from whoever just moved the robber, until the next player rolls.
-  blackmail: { phases: ['roll', 'main', 'discard', 'robber', 'steal', 'desertGift', 'freeRoads', 'pick', 'loseRoad', 'loseTown', 'sorcerer', 'promote'], anyone: true, run(ctx, a) {
+  blackmail: { phases: ['roll', 'main', 'discard', 'robber', 'steal', 'desertGift', 'freeRoads', 'pick', 'loseRoad', 'loseTown', 'choice', 'promote'], anyone: true, run(ctx, a) {
     const { s, p, me, emit } = ctx;
     must(holds(me, 'affair'), 'You have nothing on the robber.');
     must(canBlackmail(s, p), 'Wait until somebody else moves the robber and has cards to take.');

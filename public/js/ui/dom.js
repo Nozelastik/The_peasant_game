@@ -45,8 +45,10 @@ export function closePopup(only) {
   if (!open || (only && open.dlg !== only)) return;
   const o = open; open = null;
   o.dlg.close(); o.dlg.remove(); o.onclose?.();
+  queueMicrotask(() => document.dispatchEvent(new Event('popupclosed')));      // the table checks whether an answer is still owed
 }
 export const popupKey = () => open?.key ?? null;
+export const popupOpen = () => !!open;
 
 /* ---------- notices ---------- */
 export function toast(...content) {

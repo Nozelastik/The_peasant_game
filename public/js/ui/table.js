@@ -3,8 +3,8 @@
 import { RESOURCES, COSTS, MODES, FORTUNE_COST } from '../engine/config.js';
 import * as R from '../engine/rules.js';
 import { GEO } from '../engine/geometry.js';
-import { FORTUNE, SORCERER } from '../engine/fortune.js';
-import { h, fill, $, popup, closePopup, popupKey, toast, complain, sleep, reduced } from './dom.js';
+import { FORTUNE, CHOICES } from '../engine/fortune.js';
+import { h, fill, $, popup, closePopup, popupKey, popupOpen, toast, complain, sleep, reduced } from './dom.js';
 import { url, pieceIcon, paint } from './assets.js';
 import { card, miniCards, namedSheep, fly } from './cards.js';
 import { createBoard } from './board.js';
@@ -39,6 +39,7 @@ export function mountTable(app, game, { exit }) {
   soundLabel(); document.addEventListener('soundchange', soundLabel);
   const onkey = e => { if (e.key === 'Escape' && !popupKey() && (picked !== null || (mode && !mode.forced))) cancel(); };
   document.addEventListener('keydown', onkey);
+  document.addEventListener('popupclosed', openForced);        // discard, steal and the like cannot be closed away
   const onresize = () => { fitHand(); placeConfirm(); }; addEventListener('resize', onresize);
 
   /* ---------- helpers for effects.js ---------- */
@@ -53,6 +54,7 @@ export function mountTable(app, game, { exit }) {
     get quietTurns() { return game.kind === 'local' && game.setup.hideHands; },
     get centre() { const r = el.boardHost.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * 0.46 }; },
     // Everyone reads a fortune. Whoever drew it closes it; for the others it also closes by itself.
+    outcome: (title, what) => new Promise(done => popup({ title, kind: 'reveal.verdict', body: h('p', what), actions: [{ label: 'So be it', primary: true }], onclose: done })),
     read: (title, face, mine) => new Promise(done => { const timer = mine ? 0 : setTimeout(() => closePopup(), 5000 + FORTUNE[face.slice(8)].text.length * 35); popup({ title, kind: 'reveal.fortune-read', body: card(face), actions: [{ label: FORTUNE[face.slice(8)].keep ? 'Keep it' : 'So be it', primary: true }], onclose: () => { clearTimeout(timer); done(); } }); }),
     hexPoint: i => board.pointOf('hex', i),
     showTotal(d) { el.total.textContent = d[0] + d[1]; el.total.classList.toggle('seven', d[0] + d[1] === 7); el.total.animate([{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 260, easing: 'ease-out' }); },
@@ -68,7 +70,7 @@ export function mountTable(app, game, { exit }) {
 
   /* ---------- incoming updates, one at a time ---------- */
   game.onupdate = u => { queue.push(u); pump(); };
-  game.onerror = msg => { waiting = false; complain(msg); sfx('bad'); if (view) renderControls(); };
+  game.onerror = msg => { waiting = false; complain(msg); sfx('bad'); if (view) { renderControls(); openForced(); } };
   async function pump() {
     if (busy) return;
     busy = true;
@@ -103,7 +105,7 @@ export function mountTable(app, game, { exit }) {
   const fan = (n, back, max) => h('div.fan', { style: { '--n': Math.min(n, max) } }, Array.from({ length: Math.min(n, max) }, (_, i) => h('div.slot', { style: { '--i': i } }, card(null, back))), n ? h('b.count', String(n)) : h('div.slot.none', { style: { '--i': 0 } }));
   const pieces = p => h('div.stock', ['road', 'settlement', 'city'].map(k => { const i = h('span.piece', { title: `${p.left[k]} ${k === 'city' ? 'cities' : k + 's'} left to build`, style: paint(p.colour) }); i.innerHTML = pieceIcon(k, p.colour, k === 'road' ? 32 : 24, k === 'road' ? 9 : 24); i.append(h('b', String(p.left[k]))); return i; }));
   const awards = i => [['longestRoad', 'len', 'Road'], ['largestArmy', 'n', 'Army']].filter(([k]) => view[k].p === i).map(([k, n, short]) => h('span.award', { title: `${AWARD[k]}, worth 2 points` }, `${i === view.me ? AWARD[k] : short} ${view[k][n]}`));
-  const vp = (p, i) => h('div.vp', { title: 'Victory points everyone can see' }, h('b', String(p.points)), h('small', 'VP'));
+  const vp = (p, i) => h('div.vp', { title: 'Victory points everyone can see', role: 'img', 'aria-label': `${p.points} victory points` }, h('b', String(p.points)));
   const played = p => h('div.played', { 'data-zone': 'played' }, Object.entries(p.played.reduce((a, c) => ({ ...a, [c]: (a[c] || 0) + 1 }), {})).map(([c, n]) => h('span.mini.big', { title: `${DEV[c].name}, played ${n} time${n > 1 ? 's' : ''}` }, card(c), n > 1 && h('b', String(n)))));
 
   function renderPanels(prev) {
@@ -204,22 +206,22 @@ export function mountTable(app, game, { exit }) {
     el.ribbon.style.setProperty('--c', view.phase === 'over' ? '#6d1f1b' : paint(view.players[who].colour)['--c']);
     el.ribbon.classList.toggle('mineturn', myTurn());
     fill(el.ribbon, h('i.flag'), h('span', msg), extra);
-    el.drought.hidden = !view.drought;
-    if (view.drought) el.drought.textContent = `Rinderpest: no ${RES_NAME[view.drought.res]} for ${view.drought.rolls} more roll${view.drought.rolls > 1 ? 's' : ''}`;
+    el.drought.hidden = !view.droughts.length;
+    el.drought.replaceChildren(...view.droughts.map(d => h('div', `${FORTUNE[d.card].name}: no ${RES_NAME[d.res]} for ${R.droughtLeft(view, d)}`)));
     renderSpots(); renderOffers();
   }
   function hint() {
     const who = view.players[view.turn].name, me = myTurn(), local = game.kind === 'local', you = local ? `${who}, ` : '', cap = s => s[0].toUpperCase() + s.slice(1);
     const cancelBtn = h('button.link', { type: 'button', onclick: cancel }, 'Cancel');
     if (view.phase === 'over') return [`${view.players[view.winner].name} has won.`, h('button.link', { type: 'button', onclick: victory }, 'Show the result')];
-    if (view.phase === 'discard') { const n = view.discards[view.me]; return n ? [`Discard ${n} cards.`] : [`Waiting for ${Object.keys(view.discards).map(i => view.players[i].name).join(' and ')} to discard.`]; }
-    if (!me) return [{ setupSettlement: `${who} is choosing where to settle.`, setupRoad: `${who} is laying a first road.`, roll: view.dice ? `${who} rolls again.` : `${who} is about to roll.`, robber: `${who} is moving the robber.`, steal: `${who} is choosing a card to steal.`, desertGift: `${who} is searching the desert.`, amend: `${who} may move a road.`, freeRoads: `${who} is building free roads.`, pick: `${who} is choosing resources.`, loseRoad: `${who} is losing a road.`, loseTown: `${who} is counting the dead.`, sorcerer: `${who} is eyeing a sorcerer.`, promote: `${who} is promoting settlements.` }[view.phase] || `${who} is scheming.`];
+    if (view.phase === 'discard') { const n = view.discards[view.me]; return n ? [`Discard ${n} card${n > 1 ? 's' : ''}.`] : [`Waiting for ${Object.keys(view.discards).map(i => view.players[i].name).join(' and ')} to discard.`]; }
+    if (!me) return [{ setupSettlement: `${who} is choosing where to settle.`, setupRoad: `${who} is laying a first road.`, roll: view.dice ? `${who} rolls again.` : `${who} is about to roll.`, robber: `${who} is moving the robber.`, steal: `${who} is choosing a card to steal.`, desertGift: `${who} is searching the desert.`, amend: `${who} may move a road.`, freeRoads: `${who} is building free roads.`, pick: `${who} is choosing resources.`, loseRoad: `${who} is losing a road.`, loseTown: `${who} is counting the dead.`, choice: `${who} is thinking about it.`, promote: `${who} is promoting settlements.` }[view.phase] || `${who} is scheming.`];
     if (mode && !mode.forced) return [mode.what === 'city' ? 'Choose a settlement to upgrade.' : `Choose where to build a ${mode.what}.`, cancelBtn];
     const second = view.setupStep >= view.players.length;
     return {
       setupSettlement: [cap(`${you}place your ${second ? 'second settlement. It pays out at once' : 'first settlement'}.`)], setupRoad: [cap(`${you}lay a road beside it.`)], roll: [cap(`${you}roll ${view.dice ? 'again' : 'the dice'}.`)],
       amend: [picked === null && mode?.from === undefined ? cap(`${you}you may move one of your roads.`) : 'Now choose where it goes.', mode?.from === undefined ? h('button.primary.skip', { type: 'button', onclick: () => act({ type: 'keepRoads' }) }, 'Skip, they are fine') : h('button.link', { type: 'button', onclick: () => { mode = null; picked = null; renderControls(); } }, 'Pick another road')],
-      desertGift: [cap(`${you}take a resource from the desert.`)], pick: [cap(`${you}take ${view.picks} resources.`)], sorcerer: [cap(`${you}trust him or not?`)],
+      desertGift: [cap(`${you}take a resource from the desert.`)], pick: [cap(`${you}take ${view.picks} resources.`)], choice: [cap(`${you}yes or no?`)],
       loseRoad: [cap(`${you}choose the road you lose.`)], loseTown: [cap(`${you}choose what the plague takes.`)], promote: [cap(`${you}choose ${view.promotes > 1 ? 'two settlements' : 'one more settlement'} to promote.`)],
       robber: [cap(`${you}move the robber.`), R.extortTargets(view).length > 0 && h('button.link', { type: 'button', onclick: extortPopup }, 'Extort someone first')], steal: [cap(`${you}pick a card to steal.`)],
       freeRoads: [`Place a free road (${view.freeRoads} left).`, h('button.link', { type: 'button', onclick: () => act({ type: 'finishRoads' }) }, 'Stop building')], main: [cap(`${you}build, trade or end your turn.`)],
@@ -280,12 +282,12 @@ export function mountTable(app, game, { exit }) {
   /* ---------- popups ---------- */
   const turnKey = () => `turn:${view.turnNo}.${view.phase}`;
   function openForced() {
-    if (busy || popupKey() || view.phase === 'over') return;
+    if (!view || dead || busy || waiting || popupOpen() || view.phase === 'over') return;
     if (view.phase === 'discard' && view.discards[view.me]) return discardPopup();
     if (view.phase === 'steal' && myTurn()) return stealPopup();
     if (view.phase === 'desertGift' && myTurn()) return desertPopup();
     if (view.phase === 'pick' && myTurn()) return pickPopup();
-    if (view.phase === 'sorcerer' && myTurn()) return sorcererPopup();
+    if (view.phase === 'choice' && myTurn()) return choicePopup();
   }
   // five cards with + and −. limit(r) = most you may pick of r, total = most in all
   function picker(value, limit, total, onchange) {
@@ -301,10 +303,13 @@ export function mountTable(app, game, { exit }) {
     };
     draw(); box.redraw = draw; return box;
   }
+  // What came of a yes: the reason is the title, what to do about it is the small line.
+  const verdict = () => { const [c, answer] = (view.why || '').split('-'); return CHOICES[c]?.[answer]; };
   function discardPopup() {
     const need = view.discards[view.me], res = none(), mine = view.players[view.me].res;
     const left = h('p.tally'), upd = () => { const n = need - R.count(res); left.textContent = n ? `${n} more to go.` : 'That will do.'; const b = $('.popup .primary'); if (b) b.disabled = n !== 0; };
-    popup({ title: `Throw away ${need} card${need > 1 ? 's' : ''}`, key: turnKey(), locked: true, body: [h('p', view.why === 'doubles' ? 'The third double in one turn costs everyone half their cards.' : view.why?.startsWith('sorcerer') ? SORCERER[view.why.slice(9)].text : view.why ? FORTUNE[view.why].text : `You were holding ${R.count(mine)}. More than ${MODES[view.mode].handLimit} on a seven and half must go.`), picker(res, r => mine[r], need, upd), left], actions: [{ label: 'Discard them', primary: true, disabled: true, onclick: () => act({ type: 'discard', res }) }] });
+    const said = verdict();
+    popup({ title: said ? said.why : `Throw away ${need} card${need > 1 ? 's' : ''}`, kind: said ? 'verdict' : '', key: turnKey(), locked: true, body: [h('p', said ? said.what : view.why === 'doubles' ? 'The third double in one turn costs everyone half their cards.' : view.why ? FORTUNE[view.why].text : `You were holding ${R.count(mine)}. More than ${MODES[view.mode].handLimit} on a seven and half must go.`), picker(res, r => mine[r], need, upd), left], actions: [{ label: 'Discard them', primary: true, disabled: true, onclick: () => act({ type: 'discard', res }) }] });
     upd();
   }
   function confirmDev() {
@@ -312,7 +317,7 @@ export function mountTable(app, game, { exit }) {
   }
   function showDev(d) {
     let no = null, extra = null, params = () => ({});
-    if (d.type === 'victoryPoint') no = 'Keep it quiet. It counts by itself, and only shows when the game ends.';
+    if (d.type === 'victoryPoint') no = true;                       // it counts by itself
     else if (!myTurn()) no = 'You can play it on your turn.';
     else if (d.turn >= view.turnNo) no = 'You drew it this turn. Wait until your next one.';
     else if (view.devPlayed) no = 'You already played a card this turn.';
@@ -322,7 +327,7 @@ export function mountTable(app, game, { exit }) {
     const setReady = v => { ready = v; const b = $('.popup .primary'); if (b) b.disabled = !v; };
     if (!no && d.type === 'yearOfPlenty') { const res = none(), need = Math.min(2, R.count(view.bank)); ready = need === 0; extra = picker(res, r => Math.min(2, view.bank[r]), need, () => setReady(R.count(res) === need)); params = () => ({ res }); }
     if (!no && d.type === 'monopoly') { let choice = null; ready = false; extra = h('div.picker.one', RESOURCES.map(r => h('button.pickcard', { type: 'button', 'aria-label': r, 'aria-pressed': 'false', onclick: e => { choice = r; e.currentTarget.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); setReady(true); } }, card(r)))); params = () => ({ res: choice }); }
-    popup({ title: DEV[d.type].name, kind: 'devpopup', key: turnKey(), body: [h('div.devshow', card(d.type), h('div', h('p', DEV[d.type].text), extra, no && h('p.small', no)))],
+    popup({ title: DEV[d.type].name, kind: 'devpopup', key: turnKey(), body: [h('div.devshow', card(d.type), h('div', h('p', DEV[d.type].text), extra, no && no !== true && h('p.small', no)))],
       actions: no ? [{ label: 'Close', primary: true }] : [{ label: 'Play it', primary: true, disabled: !ready, onclick: () => act({ type: 'playDev', card: d.type, ...params() }) }, { label: 'Keep it' }] });
   }
   function tradePopup() {
@@ -386,12 +391,13 @@ export function mountTable(app, game, { exit }) {
   }
   function pickPopup() {
     const need = view.picks, res = none(), left = h('p.tally'), upd = () => { const n = need - R.count(res); left.textContent = n ? `${n} more.` : 'That will do.'; const b = $('.popup .primary'); if (b) b.disabled = n !== 0; };
-    popup({ title: `Take ${need} resources`, key: turnKey(), locked: true, body: [view.why && h('p', view.why === 'sorcerer-good' ? SORCERER.good.text : FORTUNE[view.why].text), picker(res, r => Math.min(need, view.bank[r]), need, upd), left], actions: [{ label: 'Take them', primary: true, disabled: true, onclick: () => act({ type: 'pickRes', res }) }] });
+    const said = verdict();
+    popup({ title: said ? said.why : `Take ${need} resources`, kind: said ? 'verdict' : '', key: turnKey(), locked: true, body: [view.why && h('p', said ? `Take ${need} resources of your choice.` : FORTUNE[view.why].text), picker(res, r => Math.min(need, view.bank[r]), need, upd), left], actions: [{ label: 'Take them', primary: true, disabled: true, onclick: () => act({ type: 'pickRes', res }) }] });
     upd();
   }
-  function sorcererPopup() {
-    const answer = trust => ({ type: 'button', onclick: () => { closePopup(); act({ type: 'sorcerer', trust }); } });
-    popup({ title: 'Your fortune', kind: 'reveal.fortune-read', key: turnKey(), locked: true, body: [card('fortune-sorcerer'), h('div.popup-actions', h('button.primary', answer(true), 'Yes'), h('button.plain', answer(false), 'No'))] });
+  function choicePopup() {
+    const answer = yes => ({ type: 'button', onclick: () => { closePopup(); act({ type: 'choice', yes }); } });
+    popup({ title: 'Your fortune', kind: 'reveal.fortune-read', key: turnKey(), locked: true, body: [card('fortune-' + view.why), h('div.popup-actions', h('button.primary', answer(true), 'Yes'), h('button.plain', answer(false), 'No'))] });
   }
   // The affair. In pass and play, `as` is whoever holds it.
   function blackmailPopup(as) {
@@ -476,5 +482,5 @@ export function mountTable(app, game, { exit }) {
     game.onlink = ok => { el.link.hidden = ok; if (ok) waiting = false; };
   }
   game.open();
-  return () => { dead = true; closePopup(); document.removeEventListener('keydown', onkey); document.removeEventListener('soundchange', soundLabel); removeEventListener('resize', onresize); $('#fx').replaceChildren(); game.onupdate = game.onroom = game.onlink = game.onerror = null; };
+  return () => { dead = true; closePopup(); document.removeEventListener('keydown', onkey); document.removeEventListener('popupclosed', openForced); document.removeEventListener('soundchange', soundLabel); removeEventListener('resize', onresize); $('#fx').replaceChildren(); game.onupdate = game.onroom = game.onlink = game.onerror = null; };
 }
