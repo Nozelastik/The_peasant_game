@@ -1,8 +1,8 @@
 // Everything before the game: title, proclamation, setup, lobby.
 import { h, fill, $, sleep, reduced, store, complain, toast, popup } from './dom.js';
 import { url, paint } from './assets.js';
-import { MODES, COLOURS, MAX_PLAYERS } from '../engine/config.js';
-import { NARRATION, NARRATION_AT, NARRATION_PACE, DEFAULT_NAMES, DEFAULT_ROOM } from '../flavour.js';
+import { MODES, COLOURS, MAX_PLAYERS, cleanOptions } from '../engine/config.js';
+import { NARRATION, NARRATION_AT, NARRATION_PACE, DEFAULT_NAMES, DEFAULT_ROOM, RAID } from '../flavour.js';
 import { music, stopNow, proclaim, duck, soundOn, setSound } from './sound.js';
 import { LocalGame, savedLocal } from '../net/local.js';
 import { OnlineGame, savedOnline, createRoom, joinRoom } from '../net/online.js';
@@ -36,7 +36,7 @@ export function setupScreen(app, { start, back, code }) {
   const memo = store.get('tpg.setup') || {};
   let tab = code ? 'join' : 'create', where = memo.where || 'online', count = Math.min(memo.count || 4, MAX_PLAYERS);
   const names = Array.from({ length: MAX_PLAYERS }, (_, i) => memo.names?.[i] || DEFAULT_NAMES[i]);
-  let online = { name: memo.name || '', room: memo.room || DEFAULT_ROOM, max: Math.min(memo.max || MAX_PLAYERS, MAX_PLAYERS), mode: memo.mode || 'peasant', hide: memo.hide !== false };
+  let online = { name: memo.name || '', room: memo.room || DEFAULT_ROOM, max: Math.min(memo.max || MAX_PLAYERS, MAX_PLAYERS), mode: memo.mode || 'peasant', hide: memo.hide !== false, ...cleanOptions(memo) };
   const save = () => store.set('tpg.setup', { ...online, where, count, names });
   const body = h('div.sheet-body');
   const field = (label, input, note) => h('label.field', h('span', label), input, note && h('small', note));
@@ -52,13 +52,16 @@ export function setupScreen(app, { start, back, code }) {
       kids.push(field(where === 'online' ? 'Maximum number of players' : 'Number of players', h('div.numbers', { role: 'radiogroup', 'aria-label': 'Players' }, Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => i + 2).map(n => h('label', h('input', { type: 'radio', name: 'n', checked: n === (where === 'online' ? online.max : count), onchange: () => { if (where === 'online') online.max = n; else count = n; save(); draw(); } }), h('span', String(n)))))));
       if (where === 'local') kids.push(h('div.names', Array.from({ length: count }, (_, i) => h('label', MODES[online.mode].start ? h('span.anyface', String(i + 1)) : h('img', { src: url(`players/${COLOURS[i]}`), alt: '' }), h('input', { type: 'text', maxLength: 20, value: names[i], 'aria-label': `Name of player ${i + 1}`, oninput: e => { names[i] = e.target.value; } })))));
       kids.push(choice('Game mode', online.mode, Object.entries(MODES).map(([k, m]) => [k, m.name, m.blurb]), v => { online.mode = v; }));
+      // the expansion is easier to learn without fortune cards, so choosing it switches them off; you can switch them back on
+      kids.push(choice('Expansion', online.raid, [[false, 'Base game', 'No knights on the board, no attacks.'], [true, RAID.name, RAID.blurb]], v => { online.raid = v; online.fortune = !v; }));
+      kids.push(choice('Fortune cards', online.fortune, [[true, 'With fortune cards', 'Roll a double, draw a card: good or bad.'], [false, 'Without', online.raid ? 'Easier for your first games with the expansion.' : 'Doubles are simply rolled again.']], v => { online.fortune = v; }));
       if (where === 'local') kids.push(h('label.check', h('input', { type: 'checkbox', checked: online.hide, onchange: e => { online.hide = e.target.checked; save(); } }), 'Hide the cards when the screen changes hands'));
       const go = h('button.primary.huge', { type: 'button', onclick: () => busyRun(go, async () => {
         save();
-        if (where === 'online') { const g = await createRoom({ name: online.name.trim() || DEFAULT_NAMES[0], roomName: online.room, mode: online.mode, max: online.max }); return start(g); }
+        if (where === 'online') { const g = await createRoom({ name: online.name.trim() || DEFAULT_NAMES[0], roomName: online.room, mode: online.mode, options: cleanOptions(online), max: online.max }); return start(g); }
         const list = names.slice(0, count).map((n, i) => ({ name: n.trim() || DEFAULT_NAMES[i], colour: COLOURS[i] }));
         if (new Set(list.map(p => p.name.toLowerCase())).size < count) throw new Error('Two peasants share a name. Change one.');
-        const begin = () => start(new LocalGame({ setup: { mode: online.mode, players: list, hideHands: online.hide } }));
+        const begin = () => start(new LocalGame({ setup: { mode: online.mode, options: cleanOptions(online), players: list, hideHands: online.hide } }));
         if (!savedLocal()) return begin();
         go.disabled = false;
         popup({ title: 'Replace the saved game?', body: h('p', 'You have an unfinished game on this screen. Starting a new one throws it away.'), actions: [{ label: 'Start a new game', primary: true, onclick: begin }, { label: 'Keep the old one' }] });
@@ -92,6 +95,7 @@ export function lobbyScreen(app, game, { play, leave }) {
     if (room.status !== 'lobby') return play();
     const me = room.players.find(p => p.id === game.you), host = room.host === game.you, all = room.players.length > 1 && room.players.every(p => p.ready), link = `${location.origin}${location.pathname}?room=${room.code}`;
     fill(box, h('h2', room.roomName), h('p.small', `${MODES[room.mode].name} mode, up to ${room.max} players. ${MODES[room.mode].blurb}`),
+      h('p.small', h('b', room.options.raid ? RAID.name : 'Base game'), room.options.raid ? `: ${RAID.blurb} ` : ', ', room.options.fortune ? (room.options.raid ? 'With fortune cards.' : 'with fortune cards.') : (room.options.raid ? 'Without fortune cards.' : 'without fortune cards.')),
       h('div.codebox', h('span', 'Join code'), h('strong', room.code), h('button.plain', { type: 'button', onclick: () => copy(link, 'Invitation link copied.') }, 'Copy the invitation link')),
       h('ul.seats', room.players.map(p => h('li' + (p.online ? '' : '.away'), { style: MODES[room.mode].start ? {} : paint(p.colour) }, MODES[room.mode].start ? h('span.anyface.face', '?') : h('img.face', { src: url(`players/${p.colour}`), alt: p.colour }), h('b', p.name), h('span', [p.id === room.host && 'Host', !p.online ? 'Wandered off' : p.ready ? 'Ready' : 'Not ready'].filter(Boolean).join(', ')))), Array.from({ length: room.max - room.players.length }, () => h('li.free', h('span', 'An empty stool')))),
       me && !MODES[room.mode].start && h('div.colours', { role: 'group', 'aria-label': 'Your colour' }, COLOURS.map(c => { const taken = room.players.some(p => p !== me && p.colour === c); return h('button', { type: 'button', disabled: taken, title: taken ? 'Taken' : c, 'aria-label': c, 'aria-pressed': String(me.colour === c), style: paint(c), onclick: () => game.send({ type: 'colour', colour: c }) }); })),

@@ -1,11 +1,11 @@
 // The rules of The Peasant Game. Pure logic: no DOM, no network, no artwork.
 // The same file runs in the browser (local game) and on the server (online).
 //
-//   state = createGame({ mode, players: [{ name, colour }] }, rng)
+//   state = createGame({ mode, options: { raid, fortune }, players: [{ name, colour }] }, rng)
 //   { state, events } = apply(state, playerIndex, action, rng)   throws RuleError
 //   viewFor(state, playerIndex)   what that player is allowed to see
 
-import { RESOURCES, COSTS, MODES, MAX_PLAYERS, FORTUNE_COST } from './config.js';
+import { RESOURCES, COSTS, MODES, MAX_PLAYERS, rulesFor, cleanOptions } from './config.js';
 import { FORTUNE, CHOICES } from './fortune.js';
 import { GEO, otherEnd } from './geometry.js';
 
@@ -46,14 +46,15 @@ export function makeBoard(mode, rng) {
 }
 
 // flock: names given to sheep by past winners, see nameSheep in the screens.
-export function createGame({ mode = 'peasant', players, flock = [] }, rng = secureRandom) {
+export function createGame({ mode = 'peasant', options, players, flock = [] }, rng = secureRandom) {
   must(own(MODES, mode), 'Unknown game mode.');
   must(players.length >= 2 && players.length <= MAX_PLAYERS, `The game needs 2 to ${MAX_PLAYERS} players.`);
-  const m = MODES[mode], big = players.length > 4 ? 1 : 0;
+  options = cleanOptions(options);
+  const m = rulesFor(mode, options), big = players.length > 4 ? 1 : 0;
   const { hexes, ports } = makeBoard(mode, rng);
   const deck = shuffle(Object.entries(m.deck[big]).flatMap(([t, n]) => Array(n).fill(t)), rng);
   const s = {
-    v: 4, mode, seq: 0, hexes, ports, deck, fortune: fortuneDeck(rng), fortuneUsed: [], fortunesDrawn: 0,
+    v: 4, mode, options, seq: 0, hexes, ports, deck, fortune: fortuneDeck(rng), fortuneUsed: [],
     robber: hexes.findIndex(h => h.terrain === 'desert'),
     bank: Object.fromEntries(RESOURCES.map(r => [r, m.bankPerResource[big]])),
     players: players.map(p => ({ name: p.name, colour: p.colour, res: zero(), dev: [], played: [], kept: [], left: { ...m.limits } })),
@@ -69,7 +70,10 @@ export function createGame({ mode = 'peasant', players, flock = [] }, rng = secu
     discards: {}, afterDiscard: 'robber', offers: [], nextOffer: 1,
     longestRoad: { p: null, len: 0 }, largestArmy: { p: null, n: 0 },
     winner: null, log: [],
+    // The expansion. knights: corner -> { p, level, awake, since }. raid.at: how far the fleet has come.
+    ...(m.raid && { knights: {}, raid: { at: 0, landings: 0 }, ship: false, fallen: {}, chased: false }),
   };
+  if (m.raid) for (const pl of s.players) pl.medals = 0;
   if (m.start) layOut(s, m.start, rng);
   return s;
 }
@@ -80,7 +84,8 @@ function layOut(s, start, rng) {
     pl.colour = colours[p];
     start[pl.colour].forEach(([h, road], k) => {
       const v = GEO.hexes[h].vertices[0];
-      s.buildings[v] = { p, type: 'settlement' }; pl.left.settlement--;
+      const type = k === rulesOf(s).startCity?.[pl.colour] ? 'city' : 'settlement';
+      s.buildings[v] = { p, type }; pl.left[type]--;
       s.roads[road === 'left' ? GEO.hexes[h].edges[5] : GEO.vertices[v].edges.find(e => !GEO.hexes[h].edges.includes(e))] = p; pl.left.road--;
       if (k === 0) for (const x of GEO.vertices[v].hexes) if (s.hexes[x].terrain !== 'desert') gain(s, pl, { [s.hexes[x].terrain]: 1 });
     });
@@ -96,7 +101,7 @@ export function setupOrder(n) {
 
 /* ---------- questions about the board (safe to ask of a view too) ---------- */
 
-export const rulesOf = s => MODES[s.mode];
+export const rulesOf = s => rulesFor(s.mode, s.options);
 const house = (s, rule) => rulesOf(s).house[rule];
 // Free corner, nobody next door. House rule "suburbs": your own city does not count as a
 // neighbour, unless it already touches another of your cities.
@@ -169,7 +174,23 @@ export function legalCities(s, p) {
   if (s.players[p].left.city < 1) return [];
   return Object.keys(s.buildings).map(Number).filter(v => s.buildings[v].p === p && s.buildings[v].type === 'settlement');
 }
-export const legalSpots = (s, p, type) => ({ road: legalRoads, settlement: legalSettlements, city: legalCities })[type](s, p);
+export const legalSpots = (s, p, type) => ({ road: legalRoads, settlement: legalSettlements, city: legalCities, knight: legalKnights, wake: sleepers })[type](s, p);
+
+/* ----- the expansion: knights and the fleet ----- */
+export const hasRaid = s => !!rulesOf(s).raid;
+const cornersOf = (list, p) => Object.keys(list || {}).map(Number).filter(v => list[v].p === p);
+export const knightsOf = (s, p) => cornersOf(s.knights, p);
+export const sleepers = (s, p) => knightsOf(s, p).filter(v => !s.knights[v].awake);
+export const defence = (s, p) => knightsOf(s, p).reduce((n, v) => n + (s.knights[v].awake ? s.knights[v].level : 0), 0);      // only knights who have eaten fight
+export const raidStrength = s => Object.values(s.buildings).filter(b => b.type === 'city').length;
+const citiesOf = (s, p) => cornersOf(s.buildings, p).filter(v => s.buildings[v].type === 'city');
+export const fallSpots = citiesOf;
+// Free corners where a knight of p can stand: anywhere one of their roads leads. Knights never block a road or a settlement.
+const posts = (s, p) => GEO.vertices.map((_, i) => i).filter(v => !s.buildings[v] && !s.knights[v] && GEO.vertices[v].edges.some(e => s.roads[e] === p));
+// Where the same price recruits a new knight, or trains one you have.
+export const legalKnights = (s, p) => [...(s.players[p].left.knight > 0 ? posts(s, p) : []), ...knightsOf(s, p).filter(v => s.knights[v].level === 1)];
+// Knights who can chase the robber away: awake since an earlier turn, and right next to him.
+export const chasers = (s, p) => (s.phase !== 'main' || s.turn !== p || s.chased || !hasRaid(s) ? [] : knightsOf(s, p).filter(v => s.knights[v].awake && s.knights[v].since < s.turnNo && GEO.vertices[v].hexes.includes(s.robber)));
 
 export function tradeRate(s, p, give) {
   let rate = 4;
@@ -210,7 +231,7 @@ export function publicPoints(s, p) {
   for (const b of Object.values(s.buildings)) if (b.p === p) vp += b.type === 'city' ? 2 : 1;
   if (s.longestRoad.p === p) vp += 2;
   if (s.largestArmy.p === p) vp += 2;
-  return vp;
+  return vp + (s.players[p].medals || 0);
 }
 const hiddenPoints = pl => pl.dev.filter(d => d.type === 'victoryPoint').length;
 export const totalPoints = (s, p) => publicPoints(s, p) + hiddenPoints(s.players[p]);
@@ -237,7 +258,7 @@ export function apply(prev, p, action, rng = secureRandom) {
 }
 const WRONG_PHASE = {
   roll: 'Roll the dice first.', discard: 'Waiting for players to discard.', robber: 'Move the robber first.',
-  steal: 'Choose a card to steal first.', desertGift: 'Take your resource from the desert first.', amend: 'Finish the road amendment first.',
+  steal: 'Choose a card to steal first.', raid: 'Waiting for a city to fall.', freeKnight: 'Place your knight first.', desertGift: 'Take your resource from the desert first.', amend: 'Finish the road amendment first.',
   pick: 'Take your resources first.', loseRoad: 'Choose which road you lose first.', loseTown: 'Choose what the plague takes first.', choice: 'Answer yes or no first.', promote: 'Choose which settlements become cities first.', freeRoads: 'Place your free roads first.', main: 'You have already rolled.',
   setupSettlement: 'Place a starting settlement first.', setupRoad: 'Place a road next to your new settlement first.',
 };
@@ -273,8 +294,8 @@ function updateLongestRoad(s, emit) {
   if (next !== holder) emit({ t: 'award', award: 'longestRoad', p: next, from: holder });
 }
 function updateLargestArmy(s, p, emit) {
-  const n = s.players[p].played.filter(c => c === 'knight').length, holder = s.largestArmy.p;
-  if (n < rulesOf(s).largestArmyMin || n <= s.largestArmy.n) return;
+  const n = s.players[p].played.filter(c => c === 'knight').length, holder = s.largestArmy.p, min = rulesOf(s).largestArmyMin;
+  if (!min || n < min || n <= s.largestArmy.n) return;
   s.largestArmy = { p, n };
   if (holder !== p) emit({ t: 'award', award: 'largestArmy', p, from: holder });
 }
@@ -324,7 +345,8 @@ function steal({ s, p, rng, me, emit }, victim, card) {
   emit({ t: 'steal', p, from: victim, res });
 }
 function startTurn(s, p, emit) {
-  Object.assign(s, { turn: p, turnNo: s.turnNo + 1, phase: 'roll', rolled: false, devPlayed: false, freeRoads: 0, doubles: 0, fortunesDrawn: 0, offers: [], dice: null });
+  Object.assign(s, { turn: p, turnNo: s.turnNo + 1, phase: 'roll', rolled: false, devPlayed: false, freeRoads: 0, doubles: 0, offers: [], dice: null });
+  if (hasRaid(s)) s.chased = false;
   emit({ t: 'turn', p });
   endDroughts(s, emit, d => d.until < s.turnNo);
 }
@@ -350,7 +372,12 @@ function trade(s, offer, partner, emit) {
 const findOffer = (s, id) => { const o = s.offers.find(x => x.id === id); must(o, 'That offer is gone.'); return o; };
 
 const DEV = {
-  knight(ctx) { callRobber(ctx.s); updateLargestArmy(ctx.s, ctx.p, ctx.emit); },
+  knight(ctx) {
+    const { s, p, emit } = ctx;
+    if (!hasRaid(s)) { callRobber(s); return updateLargestArmy(s, p, emit); }
+    must(legalKnights(s, p).length, 'You have nowhere to put a knight, and nobody left to train.');
+    s.phase = 'freeKnight';                                     // expansion: the card is a free knight, wide awake
+  },
   roadBuilding({ s, p, me }) {
     must(legalRoads(s, p).length, 'You have nowhere to build a road.');
     s.freeRoads = Math.min(2, me.left.road); s.phase = 'freeRoads';
@@ -407,38 +434,96 @@ function herd(s, rng) {
   s.players.forEach((pl, p) => { let have = at.filter(h => h === p).length; const bank = shuffle(at.flatMap((h, i) => (h === -1 && !freed.includes(i) ? [i] : [])), rng); while (have < pl.res.sheep) { at[freed.length ? freed.shift() : bank.pop()] = p; have++; } });
 }
 
-function rollDice({ s, p, rng, emit }) {
-  const d = [1 + pick(6, rng), 1 + pick(6, rng)], total = d[0] + d[1];
-  s.dice = d; s.why = null;
+function rollDice(ctx) {
+  const { s, p, rng, emit } = ctx, fleet = rulesOf(s).raid;
+  const d = [1 + pick(6, rng), 1 + pick(6, rng)], friendly = d[0] + d[1] === 7 && house(s, 'friendlyRobber') && !s.friendlyUsed;
+  const ship = !!fleet && pick(6, rng) < fleet.ships && !friendly;
+  s.dice = d; s.why = null; if (fleet) s.ship = ship;
   if (s.mover !== p) s.mover = null;                          // too late for blackmail
-  emit({ t: 'dice', p, d });
-  if (total === 7 && house(s, 'friendlyRobber') && !s.friendlyUsed) {
-    s.friendlyUsed = true;
+  emit({ t: 'dice', p, d, ...(fleet && { ship }) });
+  if (friendly) {
+    s.friendlyUsed = true; ageDroughts(s, emit);
     return emit({ t: 'friendly', p });                        // still in the roll phase: roll again
   }
+  if (ship && ++s.raid.at >= fleet.steps) { land(ctx); if (s.phase === 'raid') return; }      // the fleet comes before the harvest
+  settleRoll(ctx);
+}
+function ageDroughts(s, emit) { for (const d of s.droughts) if (d.rolls) d.rolls--; endDroughts(s, emit, d => d.rolls === 0); }
+// What the two number dice bring.
+function settleRoll(ctx) {
+  const { s, p, emit } = ctx, d = s.dice, total = d[0] + d[1];
   const double = d[0] === d[1] && house(s, 'doubles');
   if (double && ++s.doubles === 3) {                          // the third double pays nobody
-    s.rolled = true; s.afterDiscard = 'main'; s.why = 'doubles';
+    s.rolled = true; s.afterDiscard = 'main'; s.why = 'doubles'; ageDroughts(s, emit);
     emit({ t: 'tripleDouble', p });
     s.phase = halveHands(s, 1) ? 'discard' : 'main';
     return;
   }
   s.rolled = !double;
   if (total !== 7) {
-    produce(s, total, emit);
-    if (double) return emit({ t: 'double', p, n: s.doubles });   // roll again
-    s.phase = 'main'; return;
+    produce(s, total, emit); ageDroughts(s, emit);
+    s.phase = double ? 'roll' : 'main';                       // a double: roll again,
+    if (!double) return;
+    const card = house(s, 'fortune'); emit({ t: 'double', p, n: s.doubles, fortune: card });
+    if (card) drawFortune(ctx);                               // but first a fortune card for whoever rolled it
+    return;
   }
+  ageDroughts(s, emit);
   s.afterDiscard = 'robber';
   if (halveHands(s, rulesOf(s).handLimit)) s.phase = 'discard'; else callRobber(s);
+}
+function drawFortune(ctx) {
+  const { s, p, me, rng, emit } = ctx;
+  if (!s.fortune.length) { s.fortune = shuffle(s.fortuneUsed, rng); s.fortuneUsed = []; }
+  const card = s.fortune.pop(); if (!card) return;            // every last card is in somebody's hand
+  const { keep, does, wait = 0 } = FORTUNE[card];
+  emit({ t: 'fortune', p, card });
+  if (keep) { me.kept.push({ card, ready: s.turnNo + wait * s.players.length }); return; }
+  s.fortuneUsed.push(card);
+  s.why = card; s.todo = structuredClone(does);
+  proceed(ctx);
+}
+
+/* ----- the expansion ----- */
+// The fleet lands: as strong as there are cities, against every knight who is awake.
+function land(ctx) {
+  const { s, emit } = ctx, force = raidStrength(s), each = s.players.map((_, i) => defence(s, i)), all = s.players.map((_, i) => i);
+  const held = each.reduce((a, b) => a + b, 0) >= force, towns = all.filter(i => citiesOf(s, i).length);
+  const best = Math.max(...each), least = Math.min(...towns.map(i => each[i]));
+  const heroes = held && force && best ? all.filter(i => each[i] === best) : [], losers = held ? [] : towns.filter(i => each[i] === least);
+  for (const v in s.knights) s.knights[v].awake = false;      // whatever happens, everyone goes to bed hungry
+  s.raid.at = 0; s.raid.landings++;
+  emit({ t: 'raid', force, each, held, heroes, losers });
+  if (heroes.length === 1) s.players[heroes[0]].medals++;     // one best defender: a medal. Several: a card each
+  else for (const i of heroes) if (s.deck.length) { const card = { type: s.deck.pop(), turn: s.turnNo }; s.players[i].dev.push(card); emit({ t: 'raidCard', p: i, card: card.type }); }
+  for (const i of losers) { const mine = citiesOf(s, i); if (mine.length === 1) fall(s, i, mine[0], emit); else s.fallen[i] = true; }
+  if (Object.keys(s.fallen).length) s.phase = 'raid';         // somebody must choose which city
+}
+// A city is sacked. It lives on as a settlement, even if the player has no settlement piece left (then the stock reads -1 until one is used up).
+function fall(s, p, v, emit) { s.buildings[v].type = 'settlement'; s.players[p].left.city++; s.players[p].left.settlement--; emit({ t: 'cityLost', p, at: v }); }
+function putKnight({ s, p, me, emit }, at, awake) {
+  must(legalKnights(s, p).includes(at), 'A knight cannot stand there.');
+  const old = s.knights[at];
+  if (old) { old.level = 2; if (awake && !old.awake) Object.assign(old, { awake, since: s.turnNo }); } else { s.knights[at] = { p, level: 1, awake, since: s.turnNo }; me.left.knight--; }
+  emit({ t: 'knight', p, at, how: old ? 'train' : 'recruit', free: awake });
+}
+// Somebody builds where a knight stands: he walks to the nearest corner his master's roads reach, or goes home.
+function stepAside(s, at, emit) {
+  const k = s.knights?.[at]; if (!k) return;
+  delete s.knights[at];
+  const free = new Set(posts(s, k.p)), seen = new Set([at]); let ring = [at], to = null;
+  while (ring.length && to === null) { ring = [...new Set(ring.flatMap(v => GEO.vertices[v].adj))].filter(v => !seen.has(v)); ring.forEach(v => seen.add(v)); to = ring.find(v => free.has(v)) ?? null; }
+  if (to === null) s.players[k.p].left.knight++; else s.knights[to] = k;
+  emit({ t: 'knightMoved', p: k.p, from: at, to });
 }
 
 const ACTIONS = {
   placeSettlement: { phases: ['setupSettlement'], run({ s, p, me, emit }, a) {
     must(legalSettlements(s, p).includes(a.at), 'A settlement cannot go there.');
-    s.buildings[a.at] = { p, type: 'settlement' }; me.left.settlement--;
+    const type = rulesOf(s).startCity && s.setupStep >= s.players.length ? 'city' : 'settlement';
+    s.buildings[a.at] = { p, type }; me.left[type]--;
     s.setupVertex = a.at; s.phase = 'setupRoad';
-    emit({ t: 'build', p, type: 'settlement', at: a.at, free: true });
+    emit({ t: 'build', p, type, at: a.at, free: true });
     if (s.setupStep < s.players.length) return;
     const res = zero(), from = [];
     for (const h of GEO.vertices[a.at].hexes) { const t = s.hexes[h].terrain; if (t !== 'desert') { res[t]++; from.push({ hex: h, res: t, n: 1 }); } }
@@ -468,11 +553,30 @@ const ACTIONS = {
     nextAmend(ctx);
   } },
   keepRoads: { phases: ['amend'], run(ctx) { nextAmend(ctx); } },
-  roll: { phases: ['roll'], run(ctx) {
-    const { s, emit } = ctx;
-    rollDice(ctx);
-    for (const d of s.droughts) if (d.rolls) d.rolls--;
-    endDroughts(s, emit, d => d.rolls === 0);
+  roll: { phases: ['roll'], run: rollDice },
+  // Expansion: the weakest defenders each choose the city they lose, then the roll goes on.
+  loseCity: { phases: ['raid'], anyone: true, run(ctx, a) {
+    const { s, p, emit } = ctx;
+    must(s.fallen[p], 'Your cities are safe. For now.');
+    must(citiesOf(s, p).includes(a.at), 'Choose one of your cities.');
+    delete s.fallen[p]; fall(s, p, a.at, emit);
+    if (!Object.keys(s.fallen).length) settleRoll({ ...ctx, p: s.turn, me: s.players[s.turn] });
+  } },
+  // Expansion: feed a knight, and he will defend until he has fought or chased somebody.
+  wake: { phases: ['main'], run({ s, p, me, emit }, a) {
+    must(hasRaid(s), 'There are no knights in this game.');
+    must(sleepers(s, p).includes(a.at), 'Choose one of your sleeping knights.');
+    must(canPay(me.res, COSTS.wake), 'You need 1 wheat to feed him.');
+    pay(s, me, COSTS.wake); Object.assign(s.knights[a.at], { awake: true, since: s.turnNo });
+    emit({ t: 'wake', p, at: a.at });
+  } },
+  // Expansion: a knight next to the robber drives him off, once per turn. It makes him tired.
+  chase: { phases: ['main'], run({ s, p, emit }, a) {
+    must(hasRaid(s), 'There are no knights in this game.');
+    must(!s.chased, 'One chase per turn is enough.');
+    must(chasers(s, p).includes(a.at), 'He needs to be awake since an earlier turn, and right next to the robber.');
+    s.chased = true; s.knights[a.at].awake = false;
+    emit({ t: 'chase', p, at: a.at }); callRobber(s);
   } },
   discard: { phases: ['discard'], anyone: true, run(ctx, a) {
     const { s, p, me, emit } = ctx, n = s.discards[p];
@@ -531,22 +635,6 @@ const ACTIONS = {
     must(s.extort, 'There is no demand to withdraw.');
     emit({ t: 'extortDropped', p, to: s.extort.to }); s.extort = null;
   } },
-  // The fortune deck: pay one wheat or one wood, resolve at once.
-  fortune: { phases: ['main'], run(ctx, a) {
-    const { s, p, me, rng, emit } = ctx;
-    must(house(s, 'fortune'), 'No fortune deck in this mode.');
-    must(FORTUNE_COST.includes(a.pay), 'Pay with one wheat or one wood.');
-    must(me.res[a.pay] > 0, `You have no ${a.pay}.`);
-    must(s.fortunesDrawn < rulesOf(s).house.fortunePerTurn, `Only ${rulesOf(s).house.fortunePerTurn} fortune cards per turn.`);
-    pay(s, me, { [a.pay]: 1 }); s.fortunesDrawn++;
-    if (!s.fortune.length) { s.fortune = shuffle(s.fortuneUsed, rng); s.fortuneUsed = []; }
-    const card = s.fortune.pop(), { keep, does, wait = 0 } = FORTUNE[card];
-    emit({ t: 'fortune', p, card, paid: a.pay });
-    if (keep) { me.kept.push({ card, ready: s.turnNo + wait * s.players.length }); return; }
-    s.fortuneUsed.push(card);
-    s.why = card; s.todo = structuredClone(does);
-    proceed(ctx);
-  } },
   pickRes: { phases: ['pick'], run(ctx, a) {
     const { s, p, me, emit } = ctx, res = readRes(a.res);
     must(count(res) === s.picks, `Choose exactly ${s.picks}.`);
@@ -598,7 +686,7 @@ const ACTIONS = {
     if (--s.promotes < 1) proceed(ctx);
   } },
   // The affair: take a card from whoever just moved the robber, until the next player rolls.
-  blackmail: { phases: ['roll', 'main', 'discard', 'robber', 'steal', 'desertGift', 'freeRoads', 'pick', 'loseRoad', 'loseTown', 'choice', 'promote'], anyone: true, run(ctx, a) {
+  blackmail: { phases: ['roll', 'main', 'discard', 'robber', 'steal', 'desertGift', 'freeRoads', 'pick', 'loseRoad', 'loseTown', 'choice', 'promote', 'raid', 'freeKnight'], anyone: true, run(ctx, a) {
     const { s, p, me, emit } = ctx;
     must(holds(me, 'affair'), 'You have nothing on the robber.');
     must(canBlackmail(s, p), 'Wait until somebody else moves the robber and has cards to take.');
@@ -607,8 +695,9 @@ const ACTIONS = {
     steal(ctx, s.mover, a.card);
     s.offers = [];
   } },
-  build: { phases: ['main', 'freeRoads'], run(ctx, a) {
+  build: { phases: ['main', 'freeRoads', 'freeKnight'], run(ctx, a) {
     const { s, p, me, emit } = ctx;
+    if (s.phase === 'freeKnight') { must(a.what === 'knight', 'Place your knight first.'); putKnight(ctx, a.at, true); return afterRobber(ctx); }
     if (s.phase === 'freeRoads') {
       must(a.what === 'road', 'Place your free roads first.');
       putRoad(ctx, a.at, true);
@@ -616,6 +705,7 @@ const ACTIONS = {
       if (!s.freeRoads || !legalRoads(s, p).length) { s.freeRoads = 0; afterRobber(ctx); }
       return;
     }
+    if (a.what === 'knight' && hasRaid(s)) { must(canPay(me.res, COSTS.knight), 'You cannot afford that.'); putKnight(ctx, a.at, false); return pay(s, me, COSTS.knight); }
     must(['road', 'settlement', 'city'].includes(a.what), 'You cannot build that.');
     must(me.left[a.what] > 0, `You have no ${a.what === 'city' ? 'cities' : a.what + 's'} left.`);
     must(canPay(me.res, COSTS[a.what]), 'You cannot afford that.');
@@ -625,7 +715,7 @@ const ACTIONS = {
     s.buildings[a.at] = { p, type: a.what }; me.left[a.what]--;
     if (a.what === 'city') me.left.settlement++;
     emit({ t: 'build', p, type: a.what, at: a.at });
-    if (a.what === 'settlement') updateLongestRoad(s, emit);     // may cut someone's road
+    if (a.what === 'settlement') { updateLongestRoad(s, emit); stepAside(s, a.at, emit); }     // may cut someone's road
   } },
   finishRoads: { phases: ['freeRoads'], run(ctx) { ctx.s.freeRoads = 0; afterRobber(ctx); } },
   buyDev: { phases: ['main'], run({ s, p, me, emit }) {
@@ -722,7 +812,7 @@ export function viewFor(state, me) {
 }
 export function redact(e, me) {
   if (e.t === 'steal' && me !== e.p && me !== e.from) return { ...e, res: null };
-  if (e.t === 'buyDev' && me !== e.p) return { ...e, card: null };
+  if ((e.t === 'buyDev' || e.t === 'raidCard') && me !== e.p) return { ...e, card: null };
   if (e.t === 'fortune' && me !== e.p && FORTUNE[e.card]?.keep) return { ...e, card: null };
   return e;
 }

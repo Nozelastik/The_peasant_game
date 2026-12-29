@@ -1,6 +1,6 @@
 # The Peasant Game
 
-A browser board game for 2 to 4 players: online rooms with a join code, or pass and play on one screen.
+A browser board game for 2 to 4 players: online rooms with a join code, or pass and play on one screen. With an optional expansion, The King's Revenge: knights defend the island together, and the weakest defender loses a city.
 
 | I want to… | Read |
 |---|---|
@@ -34,7 +34,7 @@ The server decides everything online. Browsers send intentions, the server check
 
 ## Tests
 
-    npm test               rules, plus 60 complete simulated games
+    npm test               rules, plus 144 complete simulated games
     npm run test:online    real rooms on Cloudflare's local runtime
     npm run test:browser   full games played by clicking (first: npm i --no-save playwright)
     npm run simulate       game length and seat fairness
@@ -50,7 +50,8 @@ The server decides everything online. Browsers send intentions, the server check
 
 ## Known limits
 
-- **The beginner setup favours some colours.** In 400 simulated 4-player games with simple bots, red won 39%, orange 25%, green 23% and blue 13%. Turn order made little difference (22 to 29%). Colours are drawn at random every game, so nobody is stuck with the weak one, but a single game is not even. Knight mode came out at 23 to 27% per seat.
+- **The beginner setup favours some colours.** In 400 simulated 4-player games with simple bots, red won 39%, orange 25%, green 23% and blue 13%. Turn order made little difference (22 to 29%). Colours are drawn at random every game, so nobody is stuck with the weak one, but a single game is not even. With the expansion: 39, 28, 21 and 12%. Knight mode came out at 23 to 27% per seat.
+- **The expansion was balanced with simple bots, not people.** With them a game takes about as long as without it (18 to 20 rounds with four on the beginner map), the island holds about 7 attacks in 10, and a player who never defends wins less often than the others (20% against about 27%). People bargain, bluff and gang up; bots do not. The dials are in `REVENGE` in `config.js`.
 - The limit of 4 players is `MAX_PLAYERS` in `config.js`. Bank and deck sizes for 5 and 6 are still there, but the table layout is now tuned for 4.
 - Anyone with the room code can claim the seat of a player who is offline by typing that name. That is what makes reconnecting from another device easy; it assumes friends.
 - Offline play has sound effects but no music.

@@ -36,7 +36,8 @@ The words on development cards are in `public/js/flavour.js`. To style one card,
 |---|---|
 | `settlement` `city` `road` `robber` | One picture for everybody. Settlement is square, city 156 × 136, robber 90 × 130, road is a flat horizontal strip 160 × 34 |
 | `road-down` | A road pointing straight at you: its top and the cut end. Upright, 40 × 180 |
-| `settlement-red`, `city-blue`, `road-green`, … | One per player colour: `red` `blue` `green` `orange` |
+| `knight` `knight2` | Expansion: a knight of strength 1 and of strength 2, upright, 240 × 348 (the shape matters more than the size). The game lays him down when he sleeps |
+| `settlement-red`, `city-blue`, `knight-green`, … | One per player colour: `red` `blue` `green` `orange` |
 
 An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted automatically. A `.png` cannot, so make all four colours or players will look alike.
 
@@ -51,13 +52,15 @@ An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted 
 | `ports/wake` | Shadow and ripples under each boat |
 | `ports/boat` | The boat at every harbour. `ports/wood`, `ports/any`… replace single ones |
 | `dice/1` … `dice/6` | Dice faces, square |
+| `dice/ship` `dice/calm` | Expansion: the two faces of the third die |
+| `raid/ship` | Expansion: the King's ship on its track, about square |
 | `ui/raft` `ui/paper` `ui/tray` | Player panels, notices, dice tray |
 | `backgrounds/peasant game intro image` | Title background |
 | `backgrounds/peasant game war` | Proclamation and setup background |
 
 ## Sounds: `public/assets/sfx/`
 
-`dice` `card` `draw` `build` `coin` `robber` `steal` `turn` `offer` `award` `bad` `victory`. Missing ones are synthesised, except `card` (cards moving, picking cards), which is silent unless you add a file.
+`dice` `card` `draw` `build` `coin` `robber` `steal` `turn` `offer` `award` `bad` `victory`, and `ship` `horn` for the expansion. Missing ones are synthesised, except `card` (cards moving, picking cards), which is silent unless you add a file.
 
 The proclamation is `public/assets/narration/proclamation.mp3`. If you record it again, adjust the start of each line in `NARRATION_AT`, at the top of `public/js/flavour.js`.
 
@@ -77,5 +80,7 @@ One short function per event (`gain`, `build`, `steal`, `buyDev`, `trade`…). T
 The dice tumble is in `public/js/ui/dice.js`, the piece drop in `public/js/ui/board.js`.
 
 ## Words: `public/js/flavour.js`
+
+Everything the expansion says, its name included, is in `RAID`.
 
 ## Rules and modes: `public/js/engine/config.js`

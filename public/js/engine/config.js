@@ -12,8 +12,9 @@ export const COSTS = {
   settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 },
   city: { ore: 3, wheat: 2 },
   dev: { sheep: 1, wheat: 1, ore: 1 },
+  knight: { sheep: 1, ore: 1 },      // expansion: recruit a knight, or train one
+  wake: { wheat: 1 },                // expansion: feed a sleeping knight
 };
-export const FORTUNE_COST = ['wheat', 'wood'];      // one card, of either kind
 
 // Switch any of these to false to play without it.
 const HOUSE = {
@@ -24,8 +25,7 @@ const HOUSE = {
   extortion: true,        // sell your mercy before moving the robber
   desertGift: true,       // robber sent to the desert: take a resource instead of stealing
   suburbs: true,          // you may settle right next to your own cities, unless two of them touch
-  fortune: true,          // the fortune deck, see fortune.js
-  fortunePerTurn: 2,
+  fortune: true,          // a double makes whoever rolled it draw a fortune card, see fortune.js. Also a choice at setup
 };
 
 // The first-game setup of the 2025 French edition: land, numbers, harbours, and where each colour starts.
@@ -78,3 +78,28 @@ export const MODES = {
     start: null,
   },
 };
+
+// The expansion "The King's Revenge": the knights and the attack of a light Cities & Knights.
+// It can be laid over either mode. Only what differs from the base game is listed here.
+const REVENGE = {
+  victoryPoints: 13,
+  // One of your two starting settlements is a city, so there is something to defend. When you place them yourself it is
+  // the second; on the fixed map, it is this one of the pairs in START.
+  startCity: { red: 0, blue: 0, orange: 1, green: 1 },      // chosen by simulation: the fairest of the 16 combinations
+  largestArmyMin: null,       // no Largest Army: knights are pieces now, and medals take its place
+  knights: 4,                 // each player's knights
+  raid: { steps: 7, ships: 3 },      // the fleet lands after 7 ships; 3 of the 6 sides of its die show one
+};
+
+// What was chosen when the game was set up. Older saved games have no options: these are theirs.
+export const OPTIONS = { raid: false, fortune: true };
+export const cleanOptions = o => ({ raid: o?.raid === true, fortune: o?.fortune !== false });
+const made = {};
+export function rulesFor(mode, options) {
+  const o = cleanOptions(options), key = `${mode}.${o.raid}.${o.fortune}`;
+  if (!made[key]) {
+    const base = MODES[mode], over = o.raid ? REVENGE : {};
+    made[key] = { ...base, ...over, limits: { ...base.limits, ...(o.raid && { knight: REVENGE.knights }) }, house: { ...base.house, fortune: base.house.fortune && o.fortune } };
+  }
+  return made[key];
+}

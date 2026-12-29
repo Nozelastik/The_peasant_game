@@ -24,6 +24,25 @@ export const DEV = {
   monopoly: { name: 'Monopoly', note: 'Mine. Also yours. Especially yours.', text: 'Name a resource. Everyone else hands over all of theirs.' },
   victoryPoint: { name: 'Victory Point', note: 'The people have spoken. They chose a turnip.', text: 'Worth one point. Nobody sees it, and your VP count does not show it, until the game ends. It counts by itself.' },
 };
+// Every word of the expansion. Rename the enemy here and nowhere else.
+export const RAID = {
+  name: "The King's Revenge", blurb: 'Build and feed knights. When the fleet lands, the weakest defender loses a city.',
+  fleet: "The King's fleet", lands: "The King's fleet lands!", held: 'The King goes home empty-handed', lost: "The King's men break through",
+  choose: 'You did the least to defend the island. Choose the city that falls.', nothing: 'They found nothing worth taking.', tired: 'Every knight goes to bed hungry. The fleet sails home, for now.',
+  medal: 'Medal for defending the island',
+  cards: { knight: 'A knight joins you for free. Place him on the board, already fed, or train one you have.' },
+  rules: r => [
+    'The King wants his peasants back. Every throw includes a third die: on a ship, his fleet comes one step closer.',
+    `After ${r.raid.steps} ships it lands, before anyone collects. It is as strong as there are cities on the island, whoever owns them.`,
+    'Against it stand all knights who are awake. If they are at least as strong, the island holds. The best defender gets a medal worth 1 VP; if several are equal, each takes a development card.',
+    'If they are weaker, whoever defended least loses a city: it shrinks to a settlement. Equals fall together. Players without a city have nothing to lose.',
+    'After a landing every knight falls asleep, and the fleet starts over.',
+    `Recruit a knight on a free corner at the end of one of your roads. He counts for 1, or 2 once trained. You have ${r.knights}. He sleeps, and counts for nothing, until you feed him 1 wheat.`,
+    'A knight who has been awake since an earlier turn and stands next to the robber can chase him away: you move the robber and steal. It costs him his strength, so feed him again. Once per turn.',
+    'Knights never block roads or settlements. If someone builds on his corner, he moves over.',
+    'You start with a settlement and a city. Knight cards put a fed knight on the board. There is no Largest Army.',
+  ],
+};
 export const AWARD = { longestRoad: 'Longest Road', largestArmy: 'Largest Army' };
 
 const pick = l => l[Math.floor(Math.random() * l.length)];
@@ -60,7 +79,7 @@ export const LOG = {
   cancelOffer: (e, n) => `${n(e.p)} withdraws the offer.`,
   trade: (e, n) => `${n(e.p)} and ${n(e.with)} trade ${listRes(e.give)} for ${listRes(e.want)}.`,
   friendly: (e, n) => `The robber is still being polite: the first 7 of the game does not count. ${n(e.p)} rolls again.`,
-  double: (e, n) => `A double! ${n(e.p)} rolls again.`,
+  double: (e, n) => (e.fortune ? `A double! ${n(e.p)} tempts fortune, then rolls again.` : `A double! ${n(e.p)} rolls again.`),
   tripleDouble: (e, n) => `Three doubles in one turn. ${n(e.p)} has angered something. Everyone loses half their cards.`,
   amendTurn: (e, n) => `${n(e.p)} may move one road.`,
   amend: (e, n) => `${n(e.p)} moves a road and denies it was ever there.`,
@@ -76,6 +95,13 @@ export const LOG = {
   })[e.card][e.answer],
   roadLost: (e, n) => `The earth swallows one of ${n(e.p)}'s roads.`,
   townLost: (e, n) => (e.was === 'city' ? `The plague shrinks one of ${n(e.p)}'s cities to a settlement.` : `The plague empties one of ${n(e.p)}'s settlements.`),
+  knight: (e, n) => (e.how === 'train' ? `${n(e.p)}'s knight learns which end of the sword to hold.` : `${n(e.p)} finds a knight. He brings his own bucket.`),
+  wake: (e, n) => `${n(e.p)} feeds a knight. He is awake, and wants more.`,
+  chase: (e, n) => `${n(e.p)}'s knight chases the robber off, then needs a lie-down.`,
+  knightMoved: (e, n) => (e.to === null ? `${n(e.p)}'s knight has nowhere left to stand and goes home.` : `${n(e.p)}'s knight moves over to make room.`),
+  raid: (e, n) => { const l = x => x.map(n).join(' and '), odds = `${e.force} against ${e.each.reduce((a, b) => a + b, 0)}`; return e.held ? `The King's fleet lands, ${odds}. The island holds.${e.heroes.length === 1 ? ` ${l(e.heroes)} gets a medal.` : ''}` : `The King's fleet lands, ${odds}, and breaks through.${e.losers.length ? ` ${l(e.losers)} did the least.` : ''}`; },
+  raidCard: (e, n) => `${n(e.p)} gets a development card for bravery.`,
+  cityLost: (e, n) => `One of ${n(e.p)}'s cities falls. A settlement is left.`,
   drought: e => `${FORTUNE[e.card].name}. No ${RES_NAME[e.res]} for the next ${e.n} ${e.unit}.`,
   droughtOver: e => (e.res === 'sheep' ? 'The sheep are back on their feet.' : `The ${RES_NAME[e.res]} is back to normal.`),
   blackmail: (e, n) => `${n(e.p)} knows what the robber has been up to, and blackmails ${n(e.from)}.`,

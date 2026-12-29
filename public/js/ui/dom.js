@@ -37,7 +37,7 @@ export function popup({ title, body, actions = [], locked = false, kind = '', ke
       actions.length ? h('div.popup-actions', actions.map(a => h('button' + (a.primary ? '.primary' : '.plain'), { type: 'button', disabled: !!a.disabled, onclick: () => { if (a.onclick?.() !== false) closePopup(dlg); } }, a.label))) : null));
   if (!locked) dlg.addEventListener('click', e => { if (e.target === dlg) closePopup(); });
   document.body.append(dlg);
-  dlg.showModal();
+  dlg.showModal(); dlg.scrollTop = 0;                    // the focused button may be far below a long text
   open = { dlg, key, onclose };
   return dlg;
 }

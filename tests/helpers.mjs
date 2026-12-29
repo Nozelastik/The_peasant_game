@@ -10,18 +10,30 @@ export function seeded(seed) {           // mulberry32: repeatable dice for test
 export const names = n => Array.from({ length: n }, (_, i) => ({ name: `P${i}`, colour: ['red', 'blue', 'orange', 'green'][i] }));
 // Rule tests run on one known island, with players placing their own pieces. Pass a mode for the real thing.
 const LAND = ['wood5', 'sheep2', 'wheat6', 'brick3', 'wood8', 'ore10', 'sheep9', 'wood12', 'wheat11', 'brick4', 'desert', 'ore8', 'sheep10', 'wheat9', 'wood4', 'ore5', 'sheep6', 'wheat3', 'brick11'];
-export function newGame(n = 3, seed = 1, mode) {
-  const s = R.createGame({ mode: mode || 'knight', players: names(n) }, seeded(seed));
+export function newGame(n = 3, seed = 1, mode, options) {
+  const s = R.createGame({ mode: mode || 'knight', options, players: names(n) }, seeded(seed));
   if (!mode) { s.hexes = LAND.map(x => ({ terrain: x.replace(/\d/g, ''), number: parseInt(x.replace(/\D/g, '')) || null })); s.robber = 10; }
   return s;
 }
 export const total = s => Object.fromEntries(RESOURCES.map(r => [r, s.bank[r] + s.players.reduce((t, p) => t + p.res[r], 0)]));
 export const give = (s, p, res) => { for (const r in res) { s.players[p].res[r] += res[r]; s.bank[r] -= res[r]; } };
 export function skipSetup(s, rng = seeded(9)) { while (s.phase.startsWith('setup')) s = R.apply(s, s.turn, autoAction(s, s.turn, rng), rng).state; return s; }
-export function mainPhase(n = 3, seed = 1) { const s = skipSetup(newGame(n, seed)); s.phase = 'main'; s.rolled = true; s.turnNo = 5; for (const p of s.players) give(s, s.players.indexOf(p), Object.fromEntries(RESOURCES.map(r => [r, -p.res[r]]))); return s; }
+export function mainPhase(n = 3, seed = 1, options) { const s = skipSetup(newGame(n, seed, undefined, options)); s.phase = 'main'; s.rolled = true; s.turnNo = 5; for (const p of s.players) give(s, s.players.indexOf(p), Object.fromEntries(RESOURCES.map(r => [r, -p.res[r]]))); return s; }
 
+// Expansion: when a player bothers to defend. 'normal' keeps up with the others, 'idle' never lifts a finger, 'warlord' lives for medals.
+function knightAction(s, p, me, rng, style) {
+  if (style === 'idle') return null;
+  const away = R.rulesOf(s).raid.steps - s.raid.at, force = R.raidStrength(s), each = s.players.map((_, i) => R.defence(s, i)), total = each.reduce((a, b) => a + b, 0), mine = each[p];
+  const towns = s.players.map((_, i) => i).filter(i => R.fallSpots(s, i).length), least = towns.includes(p) && mine <= Math.min(...towns.map(i => each[i])), rivals = Math.max(...each.filter((_, i) => i !== p));
+  const strength = R.knightsOf(s, p).reduce((n, v) => n + s.knights[v].level, 0), share = Math.ceil(force / s.players.length), war = style === 'warlord';
+  const asleep = R.sleepers(s, p).sort((a, b) => s.knights[b].level - s.knights[a].level), spots = R.legalKnights(s, p), pay = c => R.canPay(me.res, COSTS[c]);
+  if (asleep.length && pay('wake') && away <= (war ? 5 : 3) && (war || (least && total < force + 1) || total < force || (mine + s.knights[asleep[0]].level > rivals && total >= force - 2))) return { type: 'wake', at: asleep[0] };
+  if (spots.length && pay('knight') && strength < (war ? 6 : share + (away <= 3 && total < force ? 1 : 0))) return { type: 'build', what: 'knight', at: spots[Math.floor(rng() * spots.length)] };
+  const hunt = R.chasers(s, p); if (hunt.length && away > 3) return { type: 'chase', at: hunt[0] };
+  return null;
+}
 // A greedy but legal player, used to run whole games from start to finish.
-export function botAction(s, p, rng) {
+export function botAction(s, p, rng, style = 'normal') {
   const me = s.players[p];
   if (s.extort?.to === p) return { type: 'answerExtort', pay: me.res[s.extort.want] > 0 && rng() < 0.6 };
   if (s.phase === 'robber' && rng() < 0.4) { const t = R.extortTargets(s); if (t.length) return { type: 'extort', to: t[Math.floor(rng() * t.length)], want: RESOURCES[Math.floor(rng() * 5)] }; }
@@ -30,7 +42,7 @@ export function botAction(s, p, rng) {
   if (s.phase === 'amend' && rng() < 0.3) { const from = +Object.keys(s.roads).find(e => s.roads[e] === p), to = R.amendSpots(s, p, from); if (to.length) return { type: 'amendRoad', from, to: to[Math.floor(rng() * to.length)] }; }
   if (s.phase === 'main' || s.phase === 'roll') {
     const kept = me.kept.find(k => k.card !== 'affair' && !R.whyNotKept(s, p, k)); if (kept) return { type: 'useKept', card: kept.card };
-    const card = me.dev.find(d => R.canPlayDev(s, d) && (d.type !== 'roadBuilding' || R.legalRoads(s, p).length));
+    const card = me.dev.find(d => R.canPlayDev(s, d) && (d.type !== 'roadBuilding' || R.legalRoads(s, p).length) && (d.type !== 'knight' || !R.hasRaid(s) || R.legalKnights(s, p).length));
     if (card) {
       const a = { type: 'playDev', card: card.type };
       if (card.type === 'monopoly') a.res = RESOURCES[Math.floor(rng() * 5)];
@@ -40,27 +52,27 @@ export function botAction(s, p, rng) {
   }
   if (s.phase === 'freeRoads') { const e = R.legalRoads(s, p); return { type: 'build', what: 'road', at: e[Math.floor(rng() * e.length)] }; }
   if (s.phase !== 'main') return autoAction(s, p, rng);
+  const guard = R.hasRaid(s) && knightAction(s, p, me, rng, style); if (guard) return guard;
   const best = l => l.sort((a, b) => cornerValue(s, b) - cornerValue(s, a))[0];
   const cities = R.legalCities(s, p), sett = R.legalSettlements(s, p), roads = R.legalRoads(s, p);
   if (cities.length && R.canPay(me.res, COSTS.city)) return { type: 'build', what: 'city', at: best(cities) };
   if (sett.length && R.canPay(me.res, COSTS.settlement)) return { type: 'build', what: 'settlement', at: best(sett) };
   if (!sett.length && roads.length && R.canPay(me.res, COSTS.road)) return { type: 'build', what: 'road', at: roads[Math.floor(rng() * roads.length)] };
   if (s.deck.length && R.canPay(me.res, COSTS.dev) && (rng() < 0.5 || !sett.length)) return { type: 'buyDev' };
-  if (rng() < 0.12 && s.fortunesDrawn < 2) { const c = ['wheat', 'wood'].find(r => me.res[r] > 1); if (c) return { type: 'fortune', pay: c }; }
   const goal = cities.length ? COSTS.city : sett.length ? COSTS.settlement : s.deck.length ? COSTS.dev : COSTS.road;
   const lack = RESOURCES.find(r => (goal[r] || 0) > me.res[r] && s.bank[r] > 0);
   const spare = lack && RESOURCES.find(r => r !== lack && me.res[r] - (goal[r] || 0) >= R.tradeRate(s, p, r));
   if (spare) return { type: 'bankTrade', give: spare, get: lack };
   return { type: 'endTurn' };
 }
-export function playOut(n, seed, mode, { onStep, maxTurns = 1000 } = {}) {
+export function playOut(n, seed, mode, { onStep, maxTurns = 1000, options, styles = [] } = {}) {
   const rng = seeded(seed);
-  let s = R.createGame({ mode, players: names(n) }, rng);
+  let s = R.createGame({ mode, options, players: names(n) }, rng);
   while (s.phase !== 'over' && s.turnNo < maxTurns) {
     const spy = rng() < 0.3 ? s.players.findIndex((_, i) => R.canBlackmail(s, i)) : -1;
     if (spy >= 0) { const o = R.apply(s, spy, { type: 'blackmail', card: 0 }, rng); s = o.state; onStep?.(s, o.events); continue; }
     const p = s.extort ? s.extort.to : mustAct(s)[0];
-    const out = R.apply(s, p, botAction(s, p, rng), rng);
+    const out = R.apply(s, p, botAction(s, p, rng, styles[p]), rng);
     s = out.state; onStep?.(s, out.events);
   }
   return s;

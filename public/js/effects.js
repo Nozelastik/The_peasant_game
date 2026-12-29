@@ -11,16 +11,27 @@ import { fly, miniCards } from './ui/cards.js';
 import { sfx } from './ui/sound.js';
 import { sleep as rest, reduced, popup, h } from './ui/dom.js';
 import { card } from './ui/cards.js';
-import { AWARD, DEV, LOG, RES_NAME } from './flavour.js';
+import { AWARD, DEV, LOG, RAID, RES_NAME } from './flavour.js';
 import { CHOICES } from './engine/fortune.js';
 
 const sleep = ms => rest(reduced() ? 40 : ms);      // no waiting for animations that do not play
 const each = (res, max, f) => { let i = 0; for (const [r, n] of Object.entries(res)) for (let k = 0; k < Math.min(n, max); k++) f(r, i++); return i; };
 const spend = (t, p, res) => { sfx('card'); each(res, 4, (r, i) => fly({ from: t.place(p, 'res', r), to: t.bank, face: r, delay: i * 60, ms: 460, size: 56, endSize: 40 })); };
 
+// Somebody takes a development card off the pile. Only the owner sees which.
+async function newCard(e, t) {
+  sfx('draw'); t.liftPile();
+  if (e.p !== t.me) { t.toast(`${t.name(e.p)} draws a development card.`); await fly({ from: t.pile, to: t.place(e.p, 'dev'), back: 'dev', ms: 750, size: 74, endSize: 32, spin: 10 }); return; }
+  await fly({ from: t.pile, to: t.centre, face: e.card, back: 'dev', flip: true, ms: 850, size: 82, endSize: 210, spin: 14 });
+  popup({ title: 'A new card', kind: 'reveal', body: [card(e.card), h('p', (t.raids && RAID.cards[e.card]) || DEV[e.card].text), h('p.small', e.card === 'victoryPoint' ? 'Nobody else can see it.' : 'Nobody else can see it. You can play it from your next turn.')],
+    actions: [{ label: 'Hide it in my hand', primary: true }], onclose: () => { sfx('card'); fly({ from: t.centre, to: t.place(e.p, 'dev'), face: e.card, ms: 480, size: 150, endSize: 74 }); } });
+}
+
 // Runs before the board is redrawn.
 export const BEFORE = {
-  async dice(e, t) { sfx('dice'); await t.dice.roll(e.d); t.showTotal(e.d); await sleep(180); },
+  async dice(e, t) { sfx('dice'); await t.dice.roll(e.d, e.ship); t.showTotal(e.d); if (e.ship) { sfx('ship'); t.sail(); await sleep(420); } await sleep(180); },
+  // the expansion: the fleet lands, before anything else happens
+  async raid(e, t) { sfx('horn'); t.banner(RAID.lands, null); await sleep(1300); await t.raid(e); },
 };
 
 // Runs after the board is redrawn.
@@ -47,7 +58,14 @@ export const AFTER = {
   robber(e, t) { sfx('robber'); if (e.p !== t.me) t.toast(`${t.name(e.p)} moves the robber.`); return sleep(500); },
   // house rules
   friendly(e, t) { sfx('award'); t.banner('Friendly robber: roll again', e.p); return sleep(700); },
-  double(e, t) { sfx('award'); t.banner('Double! Roll again', e.p); return sleep(500); },
+  double(e, t) { sfx('award'); t.banner(e.fortune ? 'Double! Fortune calls' : 'Double! Roll again', e.p); return sleep(e.fortune ? 1100 : 500); },
+  // the expansion
+  knight(e, t) { if (!e.free) spend(t, e.p, { sheep: 1, ore: 1 }); setTimeout(() => sfx('build'), 300); if (e.p !== t.me) t.toast(LOG.knight(e, t.name)); },
+  wake(e, t) { spend(t, e.p, { wheat: 1 }); if (e.p !== t.me) t.toast(LOG.wake(e, t.name)); },
+  chase(e, t) { sfx('steal'); t.banner(`${t.name(e.p)}'s knight chases the robber`, e.p); return sleep(600); },
+  knightMoved(e, t) { t.toast(LOG.knightMoved(e, t.name)); },
+  cityLost(e, t) { sfx('robber'); t.toast(e.p === t.me ? 'You lose a city. What is left is a settlement.' : LOG.cityLost(e, t.name), { toast: 1, bad: e.p === t.me }); return sleep(500); },
+  raidCard(e, t) { return newCard(e, t); },
   tripleDouble(e, t) { sfx('robber'); t.banner('Third double: half your cards!', null); return sleep(900); },
   amendTurn(e, t) { t.banner(e.p === t.me && !t.quietTurns ? 'You may move a road' : `${t.name(e.p)} may move a road`, e.p); },
   amend() { setTimeout(() => sfx('build'), 300); },
@@ -58,7 +76,7 @@ export const AFTER = {
   take(e, t) { AFTER.plenty(e, t); },
   lose(e, t) { spend(t, e.p, e.res); t.toast(e.p === t.me ? 'You lose' : `${t.name(e.p)} loses`, miniCards(e.res), { toast: 1, bad: e.p === t.me }); },
   async fortune(e, t) {
-    spend(t, e.p, { [e.paid]: 1 }); sfx('draw');
+    sfx('draw');
     if (!e.card) { t.toast(`${t.name(e.p)} draws a fortune card and keeps it.`); return fly({ from: t.fortunePile, to: t.place(e.p, 'dev'), back: 'fortune', ms: 750, size: 70, endSize: 32 }); }
     await fly({ from: t.fortunePile, to: t.centre, face: 'fortune-' + e.card, back: 'fortune', flip: true, ms: 850, size: 70, endSize: 260, spin: 14 });
     if (CHOICES[e.card] && e.p === t.me) return;                 // the table asks yes or no right away
@@ -85,13 +103,7 @@ export const AFTER = {
     else t.toast(`${t.name(e.p)} steals a card from ${t.name(e.from)}.`);
   },
 
-  async buyDev(e, t) {
-    spend(t, e.p, { sheep: 1, wheat: 1, ore: 1 }); sfx('draw'); t.liftPile();
-    if (e.p !== t.me) { t.toast(`${t.name(e.p)} draws a development card.`); await fly({ from: t.pile, to: t.place(e.p, 'dev'), back: 'dev', ms: 750, size: 74, endSize: 32, spin: 10 }); return; }
-    await fly({ from: t.pile, to: t.centre, face: e.card, back: 'dev', flip: true, ms: 850, size: 82, endSize: 210, spin: 14 });
-    popup({ title: 'A new card', kind: 'reveal', body: [card(e.card), h('p', DEV[e.card].text), h('p.small', e.card === 'victoryPoint' ? 'Nobody else can see it.' : 'Nobody else can see it. You can play it from your next turn.')],
-      actions: [{ label: 'Hide it in my hand', primary: true }], onclose: () => { sfx('card'); fly({ from: t.centre, to: t.place(e.p, 'dev'), face: e.card, ms: 480, size: 150, endSize: 74 }); } });
-  },
+  buyDev(e, t) { spend(t, e.p, { sheep: 1, wheat: 1, ore: 1 }); return newCard(e, t); },
   async playDev(e, t) {
     sfx('draw');
     await fly({ from: t.place(e.p, 'dev'), to: t.centre, face: e.card, back: 'dev', flip: e.p !== t.me, ms: 620, size: 74, endSize: 200 });

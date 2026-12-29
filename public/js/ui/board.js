@@ -14,7 +14,7 @@ const hexPts = (r, dy = 0) => Array.from({ length: 6 }, (_, i) => { const a = (M
 // silhouette of a slab: the hex top plus its sides going down by d
 const slab = (r, d) => { const p = hexPts(r); return [p[0], p[1], p[2], [p[2][0], p[2][1] + d], [p[3][0], p[3][1] + d], [p[4][0], p[4][1] + d], p[4], p[5]]; };
 const SIDE = { wood: '#1c2d19', sheep: '#566a2b', wheat: '#87611c', brick: '#5f2f1d', ore: '#383d3e', desert: '#94794a' };
-const SPOT = { settlement: 'corner', city: 'settlement', road: 'edge', hex: 'land' };
+const SPOT = { settlement: 'corner', city: 'settlement', road: 'edge', hex: 'land', knight: 'corner', wake: 'knight' };
 
 export function createBoard(host, view) {
   host.innerHTML = `<svg class="board" viewBox="-616 -470 1232 962" role="group" aria-label="The island">
@@ -94,7 +94,8 @@ export function createBoard(host, view) {
   }).join('');
 
   /* ----- pieces ----- */
-  const roads = new Map(), builds = new Map();
+  const roads = new Map(), builds = new Map(), knights = new Map();
+  let onknight = () => {};
   let robber = null;
   const vars = c => Object.entries(paint(c)).map(([k, v]) => `${k}:${v}`).join(';');
   function roadMarkup(e, colour) {
@@ -108,6 +109,12 @@ export function createBoard(host, view) {
   function buildMarkup(v, type, colour) {
     const q = GEO.vertices[v], [w, hh] = type === 'city' ? [86, 75] : [46, 46];
     return `<g transform="translate(${X(q.x)} ${top(q.y)})"><ellipse cx="3" cy="5" rx="${w * 0.52}" ry="${w * 0.22}" fill="#1d1712" opacity=".45"/><g transform="translate(${-w / 2} ${-hh + 13})">${pieceSVG(type, colour, w, hh)}</g></g>`;
+  }
+  // Expansion. Awake: on his feet. Asleep: flat on his back, snoring.
+  function knightMarkup(v, colour, level, awake) {
+    const q = GEO.vertices[v], w = level > 1 ? 52 : 45, hh = w * 1.45, art = pieceSVG(level > 1 ? 'knight2' : 'knight', colour, w, hh);
+    return `<g transform="translate(${X(q.x)} ${top(q.y)})">${awake ? `<ellipse cx="2" cy="6" rx="24" ry="10.5" fill="#1d1712" opacity=".5"/><ellipse cy="5" rx="23" ry="10" fill="none" stroke="#ffd873" stroke-width="3.5"/><g transform="translate(${-w / 2 - 1} ${-hh + 9})">${art}</g>`
+      : `<ellipse cx="2" cy="11" rx="36" ry="10" fill="#1d1712" opacity=".5"/><g class="snorer" transform="translate(-34 13) rotate(-86) scale(1 .98)"><g transform="translate(${-w * 0.12} 0)">${art}</g></g><text class="zzz" x="17" y="-26">z<tspan dx="1" dy="-8" font-size="15">z</tspan></text>`}<rect class="hit" x="-${awake ? 26 : 36}" y="${awake ? -62 : -32}" width="${awake ? 52 : 74}" height="${awake ? 78 : 50}"/></g>`;
   }
   const robberAt = i => [X(GEO.hexes[i].x) - 46, top(GEO.hexes[i].y) + 6];
   function drop(el) {
@@ -129,6 +136,15 @@ export function createBoard(host, view) {
       old?.el.remove();
       const el = g(buildMarkup(+at, b.type, colour(b.p)), { style: vars(colour(b.p)), class: 'building' });
       builds.set(at, { type: b.type, el }); insertPiece(el, Y(GEO.vertices[at].y)); if (!quiet) drop(el);
+    }
+    const men = v.knights || {};
+    for (const [at, k] of knights) { const now = men[at]; if (!now || k.look !== `${now.p}.${now.level}.${now.awake}`) { k.el.remove(); if (!now) knights.delete(at); } }
+    for (const [at, k] of Object.entries(men)) {
+      const old = knights.get(at), look = `${k.p}.${k.level}.${k.awake}`;
+      if (old?.look === look) continue;
+      const el = g(knightMarkup(+at, colour(k.p), k.level, k.awake), { style: vars(colour(k.p)), class: 'knight', role: 'button', tabindex: 0, 'data-knight': at, 'aria-label': `${v.players[k.p].name}'s knight, strength ${k.level}, ${k.awake ? 'awake' : 'asleep'}` });
+      el.addEventListener('click', () => { if (!dragged) onknight(+at); }); el.addEventListener('keydown', e => { if (e.key === 'Enter') onknight(+at); });
+      knights.set(at, { look, el }); insertPiece(el, Y(GEO.vertices[at].y) + 0.5); if (!quiet && !old) drop(el);
     }
     if (robber === null || robber.at !== v.robber) {
       const [x, y] = robberAt(v.robber), from = robber && robberAt(robber.at);
@@ -153,8 +169,8 @@ export function createBoard(host, view) {
       let inner;
       if (kind === 'hex') inner = `<g transform="translate(${X(GEO.hexes[id].x)} ${Y(GEO.hexes[id].y) - RAISE})"><polygon class="mark hexmark" points="${pts(hexPts(0.9))}"/></g>`;
       else if (kind === 'road') { const a = GEO.vertices[GEO.edges[id].a], b = GEO.vertices[GEO.edges[id].b], m = (k, l) => k + (l - k) * 0.2, d = `M${X(m(a.x, b.x))} ${top(m(a.y, b.y))}L${X(m(b.x, a.x))} ${top(m(b.y, a.y))}`; inner = `<path d="${d}" class="hit" stroke-width="40"/><path d="${d}" class="rim"/><path d="${d}" class="mark roadmark"/>`; }
-      else { const q = GEO.vertices[id]; inner = `<g transform="translate(${X(q.x)} ${top(q.y) - (kind === 'city' ? 12 : 0)})"><circle r="${kind === 'city' ? 34 : 29}" class="hit"/><ellipse rx="${kind === 'city' ? 34 : 17}" ry="${kind === 'city' ? 30 : 14}" class="mark ${kind === 'city' ? 'ring' : 'dot'}"/></g>`; }
-      const el = g(inner, { class: 'spot', tabindex: 0, role: 'button', 'data-id': id, 'aria-label': `${SPOT[kind]} ${n + 1} of ${ids.length}` });
+      else { const q = GEO.vertices[id], ring = kind === 'city' || knights.has(String(id)); inner = `<g transform="translate(${X(q.x)} ${top(q.y) - (ring ? 12 : 0)})"><circle r="${ring ? 34 : 29}" class="hit"/><ellipse rx="${ring ? 34 : 17}" ry="${ring ? 30 : 14}" class="mark ${ring ? 'ring' : 'dot'}"/></g>`; }
+      const el = g(inner, { class: 'spot', tabindex: 0, role: 'button', 'data-id': id, 'aria-label': `${kind === 'knight' && knights.has(String(id)) ? 'knight' : SPOT[kind]} ${n + 1} of ${ids.length}` });
       el.addEventListener('click', () => { if (!dragged) onpick(id); });
       el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onpick(id); } });
       box.append(el);
@@ -165,7 +181,7 @@ export function createBoard(host, view) {
     svg.querySelectorAll('.spot').forEach(e => e.classList.toggle('picked', kind !== null && +e.dataset.id === id));
     if (kind === null || kind === 'none') return;          // 'none': mark the choice, but draw no new piece
     let m;
-    if (kind === 'hex') { const [x, y] = robberAt(id); m = `<g transform="translate(${x - 24} ${y - 58})">${pieceSVG('robber', null, 48, 69)}</g>`; } else m = kind === 'road' ? roadMarkup(id, colour) : buildMarkup(id, kind, colour);
+    if (kind === 'hex') { const [x, y] = robberAt(id); m = `<g transform="translate(${x - 24} ${y - 58})">${pieceSVG('robber', null, 48, 69)}</g>`; } else m = kind === 'knight' ? knightMarkup(id, colour, knights.has(String(id)) ? 2 : 1, true) : kind === 'road' ? roadMarkup(id, colour) : buildMarkup(id, kind, colour);
     box.append(g(m, { class: 'floating', style: colour ? vars(colour) : '' }));
   }
   // where something is on the screen, in page pixels
@@ -208,5 +224,5 @@ export function createBoard(host, view) {
   const [zin, zout, home] = host.querySelectorAll('.zoom button');
   zin.onclick = () => zoomAt(1.3, ...mid(), redraw); zout.onclick = () => zoomAt(1 / 1.3, ...mid(), redraw); home.onclick = () => { z = 1; tx = ty = 0; redraw(); };
 
-  return { render, lift, spots, ghost, pointOf, flash, onCamera: f => { onmove = f; } };
+  return { render, lift, spots, ghost, pointOf, flash, onCamera: f => { onmove = f; }, onKnight: f => { onknight = f; } };
 }

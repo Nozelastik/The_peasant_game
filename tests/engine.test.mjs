@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MODES } from '../public/js/engine/config.js';
 import { FORTUNE } from '../public/js/engine/fortune.js';
-import { newGame, total, give, skipSetup, mainPhase, playOut, seeded, RESOURCES, COSTS, GEO, R } from './helpers.mjs';
+import { names, newGame, total, give, skipSetup, mainPhase, playOut, seeded, RESOURCES, COSTS, GEO, R } from './helpers.mjs';
 
 const act = (s, p, a, rng = seeded(3)) => R.apply(s, p, a, rng).state;
 const no = (s, p, a, re) => assert.throws(() => R.apply(s, p, a, seeded(1)), e => e instanceof R.RuleError && (!re || re.test(e.message)));
-const dice = (a, b) => { const q = [(a - 0.5) / 6, (b - 0.5) / 6]; return () => q.length ? q.shift() : 0; };
+const dice = (a, b, c = 1) => { const q = [(a - 0.5) / 6, (b - 0.5) / 6, (c - 0.5) / 6];      // c: the expansion's die, 1 to 3 is a ship
+  return () => q.length ? q.shift() : 0; };
 const res = o => ({ wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0, ...o });
 // a straight-ish path of n connected edges starting at vertex v
 function path(v, n, seen = new Set([v])) {
@@ -256,25 +257,26 @@ test('saving: a game survives JSON and carries on identically', () => {
   const s = playOut(3, 5, 'peasant', { maxTurns: 20 }); const back = JSON.parse(JSON.stringify(s)); assert.deepEqual(back, s);
 });
 test('whole games: 2 to 4 players, both modes, no cards invented or lost, legal piece counts', () => {
-  for (const mode of ['peasant', 'knight']) for (let n = 2; n <= 4; n++) for (let seed = 0; seed < 10; seed++) {
+  for (const options of [{}, { raid: true, fortune: false }, { raid: true }]) for (const mode of ['peasant', 'knight']) for (let n = 2; n <= 4; n++) for (let seed = 0; seed < 8; seed++) {
     const bank = 19;
-    const s = playOut(n, seed * 31 + n, mode, { onStep: g => {
+    const s = playOut(n, seed * 31 + n, mode, { options, onStep: g => {
       for (const r of RESOURCES) { assert.equal(total(g)[r], bank); assert.ok(g.bank[r] >= 0); }
       g.players.forEach((p, i) => { assert.ok(RESOURCES.every(r => p.res[r] >= 0));
         const mine = Object.values(g.buildings).filter(b => b.p === i);
         assert.equal(Object.values(g.roads).filter(x => x === i).length + p.left.road, 15);
         assert.equal(mine.filter(b => b.type === 'settlement').length + p.left.settlement, 5);
-        assert.equal(mine.filter(b => b.type === 'city').length + p.left.city, 4); });
+        assert.equal(mine.filter(b => b.type === 'city').length + p.left.city, 4);
+        if (options.raid) { assert.equal(R.knightsOf(g, i).length + p.left.knight, 4); assert.ok(R.knightsOf(g, i).every(v => !g.buildings[v])); assert.ok(g.raid.at < 7); } else assert.equal(p.left.knight, undefined); });
       for (const v of Object.keys(g.buildings)) assert.ok(GEO.vertices[v].adj.every(a => !g.buildings[a] || g.buildings[a].p === g.buildings[v].p));
     } });
-    if (s.phase === 'over') assert.ok(R.totalPoints(s, s.winner) >= 12);
+    if (s.phase === 'over') assert.ok(R.totalPoints(s, s.winner) >= (options.raid ? 13 : 12));
   }
 });
 
 /* ---------- house rules ---------- */
 const rolling = (n = 3) => { const s = blank(n); s.phase = 'roll'; s.rolled = false; s.friendlyUsed = true; return s; };
 test('doubles: produce, roll again, and the third in a turn halves every hand', () => {
-  let s = rolling(); s.buildings[GEO.hexes[4].vertices[0]] = { p: 0, type: 'settlement' };       // wood 8
+  let s = rolling(); s.options = { raid: false, fortune: false }; s.buildings[GEO.hexes[4].vertices[0]] = { p: 0, type: 'settlement' };       // wood 8
   s = R.apply(s, 0, { type: 'roll' }, dice(4, 4)).state; assert.equal(s.players[0].res.wood, 1); assert.equal(s.phase, 'roll'); assert.equal(s.turn, 0);
   no(s, 0, { type: 'endTurn' });
   const plain = R.apply(s, 0, { type: 'roll' }, dice(3, 5)).state; assert.equal(plain.players[0].res.wood, 2); assert.equal(plain.phase, 'main');
@@ -340,18 +342,27 @@ test('extorting closes the desert for that robber move', () => {
 });
 /* ---------- fortune cards ---------- */
 const COPIES = { ugly: 5, sewers: 3, affair: 3, lord: 2, taxes: 3, earthquake: 2, silos: 2, king: 5, riot: 2, daughter: 3, panhandler: 3, rocks: 2, rinderpest: 1, fire: 1, plague: 1, elNino: 1, sorcerer: 5, beach: 3, tipoff: 3, workers: 3, rats: 3 };
-const draw = (card, hand = {}, seed = 2) => { const s = blank(); s.buildings[20] = { p: 0, type: 'settlement' }; s.buildings[45] = { p: 0, type: 'settlement' }; give(s, 0, { wheat: 1, ...hand }); if (hand.wheat) give(s, 0, { wheat: 1 }); s.fortune = [card]; return act(s, 0, { type: 'fortune', pay: 'wheat' }, seeded(seed)); };
-test('fortune: copies, cost, two per turn, used cards come back', () => {
+// Rolls a double 1 (nobody lives there) with this card on top of the deck, a hand of `hand`, and a settlement on 20 and 45.
+const doubleOne = (s, rng = seeded(2)) => { let k = 0; return R.apply(s, s.turn, { type: 'roll' }, () => (k++ < 2 ? 0 : rng())).state; };
+const draw = (card, hand = {}, seed = 2, setup) => { const s = blank(); s.phase = 'roll'; s.rolled = false; s.friendlyUsed = true; s.buildings[20] = { p: 0, type: 'settlement' }; s.buildings[45] = { p: 0, type: 'settlement' }; give(s, 0, hand); s.fortune = [card]; setup?.(s); return doubleOne(s, seeded(seed)); };
+test('fortune: copies, and used cards come back', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(FORTUNE).map(([k, c]) => [k, c.copies])), COPIES); assert.equal(newGame().fortune.length, 56);
-  const s = blank(); give(s, 0, { wheat: 1, wood: 3 }); s.fortune = ['rocks', 'rocks']; s.fortuneUsed = ['king'];
-  no(s, 0, { type: 'fortune', pay: 'ore' });
-  let t = act(s, 0, { type: 'fortune', pay: 'wheat' }); no(t, 0, { type: 'fortune', pay: 'wheat' }, /no wheat/); t = act(t, 0, { type: 'fortune', pay: 'wood' });
-  assert.equal(t.players[0].res.ore, 4); no(t, 0, { type: 'fortune', pay: 'wood' }, /Only 2/);
-  t.fortunesDrawn = 0; t = act(t, 0, { type: 'fortune', pay: 'wood' }); assert.equal(t.fortune.length + t.fortuneUsed.length, 3);
+  let s = draw('rocks', {}, 2, s => { s.fortuneUsed = ['king']; }); assert.deepEqual(s.fortune, []); assert.deepEqual(s.fortuneUsed.sort(), ['king', 'rocks']);
+  s.doubles = 0; s = doubleOne(s); assert.equal(s.fortune.length + s.fortuneUsed.length, 2, 'the used pile was shuffled back in');
+});
+test('fortune: a double makes the roller, and nobody else, draw one card before rolling again; it cannot be bought', () => {
+  const s = rolling(); s.buildings[GEO.hexes[4].vertices[0]] = { p: 0, type: 'settlement' }; s.fortune = ['rocks', 'rocks', 'rocks', 'rocks'];      // wood 8
+  let o = R.apply(s, 0, { type: 'roll' }, dice(4, 4)); assert.deepEqual(o.events.map(e => e.t), ['dice', 'gain', 'double', 'fortune', 'take'], 'harvest first, then the card');
+  assert.deepEqual(o.state.players[0].res, res({ wood: 1, ore: 2 })); assert.equal(R.count(o.state.players[1].res), 0); assert.equal(o.state.phase, 'roll'); no(o.state, 0, { type: 'endTurn' });
+  o = R.apply(o.state, 0, { type: 'roll' }, dice(4, 4)); assert.equal(o.state.fortune.length, 2);
+  o = R.apply(o.state, 0, { type: 'roll' }, dice(4, 4)); assert.equal(o.state.fortune.length, 2, 'no card on the third double: that one only hurts');
+  assert.equal(R.apply(s, 0, { type: 'roll' }, dice(3, 5)).state.fortune.length, 4); no({ ...mainPhase(), phase: 'main' }, 0, { type: 'fortune', pay: 'wheat' }, /Unknown/);
+  const off = { ...structuredClone(s), options: { raid: false, fortune: false } }; o = R.apply(off, 0, { type: 'roll' }, dice(4, 4)); assert.equal(o.state.fortune.length, 4); assert.equal(o.state.phase, 'roll');
+  const seven = { ...structuredClone(s), fortune: ['tipoff'], robber: 0 }; const t = R.apply(seven, 0, { type: 'roll' }, dice(4, 4)).state; assert.equal(t.phase, 'robber'); assert.equal(act(act(t, 0, { type: 'moveRobber', at: 10 }), 0, { type: 'desertGift', res: 'ore' }).phase, 'roll');
 });
 test('fortune: cards that take', () => {
-  let s = draw('ugly', { ore: 2 }); assert.deepEqual(s.discards, { 0: 1 }); s = act(s, 0, { type: 'discard', res: { ore: 1 } }); assert.equal(s.phase, 'main'); assert.equal(s.players[0].res.ore, 1);
-  assert.equal(draw('ugly').phase, 'main', 'nothing to discard');
+  let s = draw('ugly', { ore: 2 }); assert.deepEqual(s.discards, { 0: 1 }); s = act(s, 0, { type: 'discard', res: { ore: 1 } }); assert.equal(s.phase, 'roll'); assert.equal(s.players[0].res.ore, 1);
+  assert.equal(draw('ugly').phase, 'roll', 'nothing to discard');
   assert.equal(R.count(draw('sewers', { ore: 3, wood: 2 }).players[0].res), 0);
   assert.deepEqual(draw('silos', { ore: 1, wheat: 3 }).players[0].res, res({ ore: 1 }));
   assert.equal(R.count(draw('rats', { ore: 3 }).players[0].res), 2);
@@ -359,20 +370,19 @@ test('fortune: cards that take', () => {
   s = draw('riot', { ore: 2 }); assert.deepEqual(s.discards, { 0: 2 });
 });
 test('fortune: cards that give', () => {
-  for (const k of ['king', 'daughter']) { let s = draw(k); assert.equal(s.phase, 'pick'); no(s, 0, { type: 'endTurn' }); no(s, 0, { type: 'pickRes', res: { ore: 2 } }, /exactly 3/); s = act(s, 0, { type: 'pickRes', res: { ore: 2, wood: 1 } }); assert.deepEqual(s.players[0].res, res({ ore: 2, wood: 1 })); assert.equal(s.phase, 'main'); }
+  for (const k of ['king', 'daughter']) { let s = draw(k); assert.equal(s.phase, 'pick'); no(s, 0, { type: 'endTurn' }); no(s, 0, { type: 'pickRes', res: { ore: 2 } }, /exactly 3/); s = act(s, 0, { type: 'pickRes', res: { ore: 2, wood: 1 } }); assert.deepEqual(s.players[0].res, res({ ore: 2, wood: 1 })); assert.equal(s.phase, 'roll'); }
   assert.equal(draw('rocks').players[0].res.ore, 2);
   assert.equal(R.count(draw('panhandler').players[0].res), 2);
   draw('elNino').players.forEach(p => assert.deepEqual(p.res, res({ wheat: 1, sheep: 1 })));
-  let s = draw('workers'); assert.equal(s.phase, 'freeRoads'); s = act(s, 0, { type: 'build', what: 'road', at: GEO.vertices[20].edges[0] }); assert.equal(s.phase, 'main'); assert.equal(s.players[0].left.road, 14);
+  let s = draw('workers'); assert.equal(s.phase, 'freeRoads'); s = act(s, 0, { type: 'build', what: 'road', at: GEO.vertices[20].edges[0] }); assert.equal(s.phase, 'roll'); assert.equal(s.players[0].left.road, 14);
   s = draw('tipoff'); assert.equal(s.phase, 'robber');
 });
 test('fortune: earthquake and plague', () => {
-  const s = blank(); s.fortune = ['earthquake']; give(s, 0, { wood: 1 }); const line = path(20, 5); line.forEach(x => { s.roads[x.e] = 0; }); s.players[0].left.road = 10; s.longestRoad = { p: 0, len: 5 };
-  let t = act(s, 0, { type: 'fortune', pay: 'wood' }); assert.equal(t.phase, 'loseRoad'); no(t, 0, { type: 'loseRoad', at: GEO.vertices[53].edges[0] });
-  t = act(t, 0, { type: 'loseRoad', at: line[2].e }); assert.equal(t.longestRoad.p, null); assert.equal(t.players[0].left.road, 11); assert.equal(t.phase, 'main');
+  const line = path(20, 5); let t = draw('earthquake', {}, 2, s => { line.forEach(x => { s.roads[x.e] = 0; }); s.players[0].left.road = 10; s.longestRoad = { p: 0, len: 5 }; }); assert.equal(t.phase, 'loseRoad'); no(t, 0, { type: 'loseRoad', at: GEO.vertices[53].edges[0] });
+  t = act(t, 0, { type: 'loseRoad', at: line[2].e }); assert.equal(t.longestRoad.p, null); assert.equal(t.players[0].left.road, 11); assert.equal(t.phase, 'roll');
   t = draw('plague'); assert.equal(t.phase, 'loseTown'); t = act(t, 0, { type: 'loseTown', at: 20 }); assert.equal(t.buildings[20], undefined); assert.equal(R.publicPoints(t, 0), 1);
-  t.fortune = ['plague']; t.fortunesDrawn = 0; give(t, 0, { wood: 1 }); t = act(t, 0, { type: 'fortune', pay: 'wood' }); assert.equal(t.phase, 'main', 'the last settlement is spared');
-  t.buildings[45].type = 'city'; t.fortune = ['plague']; give(t, 0, { wood: 1 }); t = act(t, 0, { type: 'fortune', pay: 'wood' }); t = act(t, 0, { type: 'loseTown', at: 45 }); assert.equal(t.buildings[45].type, 'settlement');
+  t.fortune = ['plague']; t.doubles = 0; t = doubleOne(t); assert.equal(t.phase, 'roll', 'the last settlement is spared');
+  t.buildings[45].type = 'city'; t.fortune = ['plague']; t.doubles = 0; t = doubleOne(t); t = act(t, 0, { type: 'loseTown', at: 45 }); assert.equal(t.buildings[45].type, 'settlement');
 });
 test('fortune: rinderpest stops sheep for exactly four rolls', () => {
   let s = draw('rinderpest'); const h = s.hexes.findIndex(x => x.terrain === 'sheep' && x.number > 3 && x.number < 11), n = s.hexes[h].number, a = Math.max(1, n - 6), b = n - a; const [x, y] = a === b ? [a - 1, b + 1] : [a, b];
@@ -381,15 +391,15 @@ test('fortune: rinderpest stops sheep for exactly four rolls', () => {
 });
 test('fortune: the sorcerer is bad two times out of three, and free to refuse', () => {
   let s = draw('sorcerer', { ore: 2 }); assert.equal(s.phase, 'choice'); assert.equal(R.count(act(s, 0, { type: 'choice', yes: false }).players[0].res), 2);
-  const bad = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.5).state; assert.deepEqual(bad.discards, { 0: 1 }); assert.equal(act(bad, 0, { type: 'discard', res: { ore: 1 } }).phase, 'main');
+  const bad = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.5).state; assert.deepEqual(bad.discards, { 0: 1 }); assert.equal(act(bad, 0, { type: 'discard', res: { ore: 1 } }).phase, 'roll');
   let good = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.1).state; good = act(good, 0, { type: 'discard', res: { ore: 1 } }); assert.equal(good.phase, 'pick'); assert.equal(good.picks, 3);
   const rng = seeded(77); let lucky = 0; for (let i = 0; i < 3000; i++) if (R.apply(s, 0, { type: 'choice', yes: true }, rng).events[0].answer === 'good') lucky++; assert.ok(Math.abs(lucky / 3000 - 1 / 3) < 0.03);
 });
 test('fortune: the beach gives a sheep two times out of three, otherwise takes two random cards', () => {
   const s = draw('beach', { ore: 2 }); assert.equal(s.phase, 'choice'); no(s, 0, { type: 'endTurn' }, /yes or no/);
-  const stay = act(s, 0, { type: 'choice', yes: false }); assert.deepEqual(stay.players[0].res, s.players[0].res); assert.equal(stay.phase, 'main');
-  const good = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.5).state; assert.deepEqual(good.players[0].res, res({ ore: 2, sheep: 1 })); assert.equal(good.phase, 'main');
-  const bad = h => { const t = R.apply(draw('beach', h), 0, { type: 'choice', yes: true }, () => 0.9).state; assert.equal(t.phase, 'main'); return t.players[0].res; };
+  const stay = act(s, 0, { type: 'choice', yes: false }); assert.deepEqual(stay.players[0].res, s.players[0].res); assert.equal(stay.phase, 'roll');
+  const good = R.apply(s, 0, { type: 'choice', yes: true }, () => 0.5).state; assert.deepEqual(good.players[0].res, res({ ore: 2, sheep: 1 })); assert.equal(good.phase, 'roll');
+  const bad = h => { const t = R.apply(draw('beach', h), 0, { type: 'choice', yes: true }, () => 0.9).state; assert.equal(t.phase, 'roll'); return t.players[0].res; };
   assert.deepEqual(bad({ ore: 5 }), res({ ore: 3 })); assert.deepEqual(bad({ ore: 1 }), res({}), 'only one card to lose');
   assert.equal(R.count(R.apply(draw('beach'), 0, { type: 'choice', yes: true }, () => 0.9).state.players[0].res), 0, 'nothing to lose');
   const rng = seeded(78); let lucky = 0; for (let i = 0; i < 3000; i++) if (R.apply(s, 0, { type: 'choice', yes: true }, rng).events[0].answer === 'good') lucky++; assert.ok(Math.abs(lucky / 3000 - 2 / 3) < 0.03);
@@ -408,20 +418,20 @@ test("fortune: St. Anthony's fire stops wheat for four turns, doubles included, 
   assert.deepEqual(s.droughts, []);
 });
 test('fortune: blackmail is kept, secret, and only works on whoever just moved the robber', () => {
-  let s = draw('affair'); assert.deepEqual(s.players[0].kept.map(k => k.card), ['affair']); assert.equal(s.phase, 'main');
+  let s = draw('affair'); assert.deepEqual(s.players[0].kept.map(k => k.card), ['affair']); assert.equal(s.phase, 'roll');
   assert.equal(R.redact({ t: 'fortune', p: 0, card: 'affair' }, 1).card, null); assert.equal(R.viewFor(s, 1).players[0].kept, undefined); assert.equal(R.viewFor(s, 1).players[0].keptCount, 1);
   no(s, 0, { type: 'blackmail', card: 0 }, /Wait/);
-  s.turn = 1; s.phase = 'robber'; give(s, 1, { ore: 2 }); s.buildings = {}; const to = [0, 1, 2].find(h => h !== s.robber && s.hexes[h].terrain !== 'desert'); s = act(s, 1, { type: 'moveRobber', at: to });
+  s.turn = 1; s.phase = 'robber'; s.rolled = true; give(s, 1, { ore: 2 }); s.buildings = {}; const to = [0, 1, 2].find(h => h !== s.robber && s.hexes[h].terrain !== 'desert'); s = act(s, 1, { type: 'moveRobber', at: to });
   assert.ok(R.canBlackmail(s, 0)); no(s, 2, { type: 'blackmail', card: 0 });
   const t = act(s, 0, { type: 'blackmail', card: 1 }); assert.equal(t.players[0].res.ore, 1); assert.equal(t.players[0].kept.length, 0); no(t, 0, { type: 'blackmail', card: 0 });
   let u = act(s, 1, { type: 'endTurn' }); assert.ok(R.canBlackmail(u, 0)); u = R.apply(u, 2, { type: 'roll' }, dice(1, 2)).state; assert.ok(!R.canBlackmail(u, 0), 'too late once the next player rolls');
 });
 test('fortune: cheap labor promotes two settlements for the price of one city', () => {
-  let s = draw('lord'); assert.equal(s.phase, 'main'); assert.equal(R.viewFor(s, 1).players[0].kept, undefined, 'opponents see a card back'); assert.equal(R.redact({ t: 'fortune', p: 0, card: 'lord' }, 1).card, null);
+  let s = draw('lord'); assert.equal(s.phase, 'roll'); assert.equal(R.viewFor(s, 1).players[0].kept, undefined, 'opponents see a card back'); assert.equal(R.redact({ t: 'fortune', p: 0, card: 'lord' }, 1).card, null);
   no(s, 0, { type: 'useKept', card: 'lord' }, /2 wheat and 3 ore/); no(s, 0, { type: 'useKept', card: 'taxes' }, /do not have/); no(s, 1, { type: 'useKept', card: 'lord' }, /not your turn/);
   give(s, 0, { wheat: 2, ore: 3 }); const one = structuredClone(s); delete one.buildings[45]; no(one, 0, { type: 'useKept', card: 'lord' }, /two settlements/);
-  const early = { ...structuredClone(s), phase: 'roll', rolled: false };
-  for (const [from, after] of [[s, 'main'], [early, 'roll']]) {
+  const later = { ...structuredClone(s), phase: 'main', rolled: true };
+  for (const [from, after] of [[later, 'main'], [s, 'roll']]) {
     let t = act(from, 0, { type: 'useKept', card: 'lord' }); assert.equal(t.phase, 'promote'); assert.equal(R.count(t.players[0].res), 0); no(t, 0, { type: 'endTurn' }, /which settlements/); no(t, 0, { type: 'promote', at: 3 });
     t = act(t, 0, { type: 'promote', at: 20 }); no(t, 0, { type: 'promote', at: 20 }); t = act(t, 0, { type: 'promote', at: 45 });
     assert.equal(t.phase, after); assert.equal(t.players[0].left.city, from.players[0].left.city - 2); assert.equal(t.players[0].left.settlement, from.players[0].left.settlement + 2); assert.equal(R.publicPoints(t, 0), 4); assert.deepEqual(t.players[0].kept, []); assert.ok(t.fortuneUsed.includes('lord'));
@@ -460,4 +470,78 @@ test('the dice are fair: real generator, every total at its expected rate, and n
   }
   for (let t = 2; t <= 12; t++) { const p = (6 - Math.abs(7 - t)) / 36; assert.ok(Math.abs(seen[t] / N - p) < 5 * Math.sqrt(p * (1 - p) / N), `total ${t}: ${seen[t]}`); }
   assert.ok(Math.abs(again / sevens - 1 / 6) < 5 * Math.sqrt(5 / 36 / sevens), `a 7 after a 7: ${again} of ${sevens}`);
+});
+
+/* ---------- the expansion: The King's Revenge ---------- */
+const RAIDS = { raid: true, fortune: false };
+const camp = (n = 3) => { const s = mainPhase(n, 1, RAIDS); s.buildings = {}; s.roads = {}; s.friendlyUsed = true; s.robber = 10; s.players.forEach(p => { p.left = { road: 15, settlement: 5, city: 4, knight: 4 }; }); return s; };
+const post = (s, p, v, level = 1, awake = true, since = 0) => { s.knights[v] = { p, level, awake, since }; s.players[p].left.knight--; };
+const town = (s, p, v, type = 'city') => { s.buildings[v] = { p, type }; s.players[p].left[type]--; };
+const shipRoll = (s, a = 2, b = 1) => { let k = 0; const x = [(a - 0.5) / 6, (b - 0.5) / 6, 0, 0.5]; return R.apply({ ...structuredClone(s), phase: 'roll', rolled: false }, s.turn, { type: 'roll' }, () => x[Math.min(k++, 3)]); };
+test('expansion: switched off, it changes nothing at all', () => {
+  const s = newGame(4, 3, 'peasant'); for (const k of ['knights', 'raid', 'ship', 'fallen']) assert.ok(!(k in s)); assert.ok(!('medals' in s.players[0])); assert.equal(R.rulesOf(s).victoryPoints, 12); assert.equal(R.rulesOf(s).largestArmyMin, 3);
+  const m = mainPhase(); give(m, 0, { sheep: 2, ore: 2, wheat: 2 }); no(m, 0, { type: 'build', what: 'knight', at: 3 }, /cannot build/); no(m, 0, { type: 'wake', at: 3 }, /no knights/); no(m, 0, { type: 'chase', at: 3 }, /no knights/); no(m, 0, { type: 'loseCity', at: 3 });
+  const old = newGame(3, 2, 'peasant'); delete old.options; assert.equal(R.rulesOf(old).house.fortune, true); assert.ok(R.viewFor(old, 0));          // a game saved before there were options
+  assert.deepEqual(R.createGame({ mode: 'peasant', options: { raid: 'yes', fortune: 0, x: 1 }, players: names(2) }).options, { raid: false, fortune: true });
+});
+test('expansion: everybody starts with a settlement and a city, in both modes', () => {
+  for (const n of [2, 3, 4]) for (const mode of ['peasant', 'knight']) {
+    const s = skipSetup(newGame(n, 5, mode, RAIDS)); s.players.forEach((p, i) => { assert.equal(R.publicPoints(s, i), 3); assert.deepEqual(p.left, { road: 13, settlement: 4, city: 3, knight: 4 }); assert.ok(R.count(p.res) > 0); }); assert.equal(R.raidStrength(s), n);
+  }
+});
+test('expansion: recruit on a free corner of your roads, feed, train; costs and limits', () => {
+  let s = camp(); const line = path(20, 4), [a, b, c, d] = line.map(x => x.v ?? GEO.edges[x.e].b); line.forEach(x => { s.roads[x.e] = 0; }); give(s, 0, { sheep: 5, ore: 5, wheat: 1 });
+  const spots = R.legalKnights(s, 0); assert.equal(spots.length, 5); town(s, 1, spots[4], 'settlement'); assert.equal(R.legalKnights(s, 0).length, 4, 'not on top of a building');
+  no(s, 0, { type: 'build', what: 'knight', at: 53 }, /cannot stand/); no(s, 1, { type: 'build', what: 'knight', at: spots[0] }, /not your turn/);
+  s = act(s, 0, { type: 'build', what: 'knight', at: spots[0] }); assert.deepEqual(s.knights[spots[0]], { p: 0, level: 1, awake: false, since: 5 }); assert.equal(R.defence(s, 0), 0, 'asleep: worth nothing'); assert.equal(s.players[0].res.sheep, 4);
+  no(s, 0, { type: 'wake', at: spots[1] }); s = act(s, 0, { type: 'wake', at: spots[0] }); assert.equal(R.defence(s, 0), 1); assert.equal(s.players[0].res.wheat, 0); no(s, 0, { type: 'wake', at: spots[0] }, /sleeping/);
+  s = act(s, 0, { type: 'build', what: 'knight', at: spots[0] }); assert.equal(R.defence(s, 0), 2); assert.equal(s.players[0].left.knight, 3); no(s, 0, { type: 'build', what: 'knight', at: spots[0] }, /cannot stand/);
+  s.players[0].left.knight = 0; assert.deepEqual(R.legalKnights(s, 0), [], 'no recruits left, nobody to train'); assert.equal(s.players[0].res.ore, 3);
+  s.players[0].res.ore = 0; s.players[0].left.knight = 1; no(s, 0, { type: 'build', what: 'knight', at: spots[1] }, /afford/);
+});
+test('expansion: the fleet sails on ships only, and lands on the seventh', () => {
+  let s = camp(); town(s, 0, 20); s.raid.at = 5;
+  const calm = R.apply({ ...structuredClone(s), phase: 'roll', rolled: false }, 0, { type: 'roll' }, dice(1, 2, 6)); assert.equal(calm.state.raid.at, 5);
+  let o = shipRoll(s); assert.equal(o.state.raid.at, 6); assert.ok(!o.events.some(e => e.t === 'raid')); o = shipRoll(o.state); assert.equal(o.state.raid.at, 0); assert.equal(o.state.raid.landings, 1); assert.ok(o.events.some(e => e.t === 'raid'));
+  const f = { ...structuredClone(s), friendlyUsed: false }; assert.equal(shipRoll(f, 3, 4).state.raid.at, 5, 'the first 7 does not count, ship included');
+});
+test('expansion: the island holds: one best defender gets a medal, equals get a card each', () => {
+  let s = camp(); town(s, 0, 20); town(s, 1, 45); town(s, 2, 5); post(s, 0, 30, 2); post(s, 1, 33, 1); post(s, 2, 36, 1, false); s.raid.at = 6;
+  let o = shipRoll(s), e = o.events.find(x => x.t === 'raid'); assert.deepEqual([e.force, e.each, e.held, e.heroes, e.losers], [3, [2, 1, 0], true, [0], []]);
+  assert.equal(o.state.players[0].medals, 1); assert.equal(R.publicPoints(o.state, 0), 3); assert.ok(Object.values(o.state.knights).every(k => !k.awake), 'all asleep again'); assert.equal(R.raidStrength(o.state), 3); assert.equal(o.state.phase, 'main');
+  s.knights[33].level = 2; const cards = s.deck.length; o = shipRoll(s); assert.deepEqual(o.state.players.map(p => [p.medals, p.dev.length]), [[0, 1], [0, 1], [0, 0]]); assert.equal(o.state.deck.length, cards - 2);
+  const secret = o.events.find(x => x.t === 'raidCard'); assert.equal(R.redact(secret, 2).card, null); assert.ok(R.redact(secret, secret.p).card);
+});
+test('expansion: the island falls: the weakest with a city loses one, choosing if there are several, before the harvest', () => {
+  let s = camp(); town(s, 0, 20); town(s, 0, 45); town(s, 1, 5); town(s, 2, 30, 'settlement'); post(s, 1, 33, 1); s.raid.at = 6;
+  const h = GEO.vertices[20].hexes.find(x => s.hexes[x].number && ![7].includes(s.hexes[x].number)), n = s.hexes[h].number, d = [Math.max(1, n - 6), n - Math.max(1, n - 6)]; if (d[0] === d[1]) { d[0]--; d[1]++; }
+  let o = shipRoll(s, ...d); assert.deepEqual(o.events.find(e => e.t === 'raid').losers, [0], 'player 2 has no city, so nothing to lose'); assert.equal(o.state.phase, 'raid'); assert.equal(R.count(o.state.players[0].res), 0, 'nobody has collected yet');
+  no(o.state, 1, { type: 'loseCity', at: 5 }, /safe/); no(o.state, 0, { type: 'loseCity', at: 5 }, /your cities/); no(o.state, 0, { type: 'endTurn' }, /fall/);
+  let t = act(o.state, 0, { type: 'loseCity', at: 20 }); assert.equal(t.buildings[20].type, 'settlement'); assert.equal(t.phase, 'main'); assert.equal(t.players[0].res[s.hexes[h].terrain] >= 1, true); assert.deepEqual([t.players[0].left.city, t.players[0].left.settlement], [3, 4]);
+  // equals fall together, also when it is not their turn, and a 7 still brings the robber afterwards
+  s = camp(); [[0, 20], [0, 45], [1, 5], [1, 52], [2, 30]].forEach(([p, v]) => town(s, p, v)); s.raid.at = 6; o = shipRoll(s, 3, 4); assert.deepEqual(o.state.fallen, { 0: true, 1: true }); assert.equal(o.state.buildings[30].type, 'settlement', 'an only city falls by itself');
+  t = act(o.state, 1, { type: 'loseCity', at: 5 }); assert.equal(t.phase, 'raid'); t = act(t, 0, { type: 'loseCity', at: 45 }); assert.equal(t.phase, 'robber'); assert.equal(t.turn, 0);
+  // out of settlement pieces: the city falls all the same
+  s = camp(); town(s, 0, 20); s.players[0].left.settlement = 0; s.raid.at = 6; t = shipRoll(s).state; assert.equal(t.buildings[20].type, 'settlement'); assert.equal(t.players[0].left.settlement, -1); assert.deepEqual(R.legalSettlements(t, 0), []);
+});
+test('expansion: a medal can win the game on your own turn, not on someone else\'s', () => {
+  const s = camp(); [20, 45, 5, 30, 52].forEach(v => town(s, 0, v)); town(s, 0, 36, 'settlement'); s.players[0].medals = 1; [33, 40, 12].forEach(v => post(s, 0, v, 2)); s.raid.at = 6;
+  assert.equal(R.totalPoints(s, 0), 12); assert.equal(shipRoll(s).state.winner, 0); const t = shipRoll({ ...structuredClone(s), turn: 1 }).state; assert.equal(t.phase, 'main'); assert.equal(R.totalPoints(t, 0), 13);
+});
+test('expansion: a rested knight chases the robber once per turn and is tired afterwards', () => {
+  const s = camp(), v = GEO.hexes[10].vertices[0], far = GEO.vertices.findIndex((_, i) => !GEO.hexes[10].vertices.includes(i)); town(s, 1, GEO.hexes[4].vertices[0], 'settlement'); give(s, 1, { ore: 9 });
+  post(s, 0, v, 1, true, 5); no(s, 0, { type: 'chase', at: v }, /earlier turn/); s.knights[v].since = 2; post(s, 0, far); no(s, 0, { type: 'chase', at: far }, /next to/);
+  let t = act(s, 0, { type: 'chase', at: v }); assert.equal(t.phase, 'robber'); assert.ok(!t.knights[v].awake); assert.equal(t.players[1].res.ore, 9, 'nobody discards');
+  t = act(t, 0, { type: 'moveRobber', at: 4 }); t = act(t, 0, { type: 'steal', from: 1, card: 0 }); assert.equal(t.phase, 'main'); assert.equal(t.players[0].res.ore, 1); no(t, 0, { type: 'chase', at: v }, /One chase/);
+});
+test('expansion: knights make way for buildings, or go home', () => {
+  let s = camp(); const line = path(20, 4), ends = [...new Set(line.flatMap(x => [GEO.edges[x.e].a, GEO.edges[x.e].b]))]; line.forEach(x => { s.roads[x.e] = 0; }); const mid = ends.find(v => R.legalSettlements(s, 0).includes(v)); post(s, 0, mid);
+  give(s, 0, { wood: 2, brick: 2, sheep: 2, wheat: 2 }); let o = R.apply(s, 0, { type: 'build', what: 'settlement', at: mid }); const m = o.events.find(e => e.t === 'knightMoved'); assert.ok(GEO.vertices[mid].adj.includes(m.to)); assert.deepEqual(o.state.knights, { [m.to]: s.knights[mid] });
+  const t = structuredClone(s); t.knights = { [mid]: { p: 1, level: 2, awake: true, since: 0 } }; t.players[1].left.knight = 3; o = R.apply(t, 0, { type: 'build', what: 'settlement', at: mid }); assert.deepEqual(o.state.knights, {}); assert.equal(o.state.players[1].left.knight, 4);
+});
+test('expansion: a Knight card is a fed knight or a trained one, and there is no Largest Army', () => {
+  const s = camp(); s.players[0].dev = [{ type: 'knight', turn: 1 }]; no(s, 0, { type: 'playDev', card: 'knight' }, /nowhere/); s.roads[GEO.vertices[20].edges[0]] = 0; s.players[0].played = ['knight', 'knight', 'knight'];
+  let t = act(s, 0, { type: 'playDev', card: 'knight' }); assert.equal(t.phase, 'freeKnight'); assert.equal(t.largestArmy.p, null); no(t, 0, { type: 'endTurn' }, /knight/); no(t, 0, { type: 'build', what: 'road', at: 1 });
+  const u = act(t, 0, { type: 'build', what: 'knight', at: 20 }); assert.equal(R.defence(u, 0), 1); assert.equal(u.phase, 'main');
+  post(t, 0, 33, 1, false); const w = act(t, 0, { type: 'build', what: 'knight', at: 33 }); assert.equal(R.defence(w, 0), 2, 'trained and woken');
 });

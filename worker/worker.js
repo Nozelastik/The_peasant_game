@@ -4,7 +4,7 @@
 // Hidden cards never leave the server except to their owner.
 
 import { DurableObject } from 'cloudflare:workers';
-import { MODES, COLOURS, MAX_PLAYERS } from '../public/js/engine/config.js';
+import { MODES, COLOURS, MAX_PLAYERS, cleanOptions } from '../public/js/engine/config.js';
 import { createGame, apply, viewFor, redact, shuffle, secureRandom, RuleError } from '../public/js/engine/rules.js';
 import { autoAction, mustAct } from '../public/js/engine/auto.js';
 
@@ -67,7 +67,7 @@ export class Room extends DurableObject {
     if (this.data) return null;
     this.data = {
       code, roomName: text(b.roomName, 30) || 'A Peasant Gathering',
-      mode: Object.hasOwn(MODES, b.mode) ? b.mode : 'peasant',
+      mode: Object.hasOwn(MODES, b.mode) ? b.mode : 'peasant', options: cleanOptions(b.options),
       max: Math.min(MAX_PLAYERS, Math.max(2, Math.floor(Number(b.max)) || 4)),
       status: 'lobby', players: [], host: null, game: null,
     };
@@ -148,11 +148,11 @@ export class Room extends DurableObject {
   online(id, except) { return this.sockets(except).some(w => w.deserializeAttachment()?.id === id); }
   send(ws, msg) { try { ws.send(JSON.stringify(msg)); } catch { /* closing */ } }
   sendRoom(notice, except) {
-    const { code, roomName, mode, max, status, host, players, sheepNamed } = this.data;
+    const { code, roomName, mode, options, max, status, host, players, sheepNamed } = this.data;
     const list = players.map(p => ({ id: p.id, name: p.name, colour: p.colour, ready: p.ready, left: p.left, online: this.online(p.id, except), gone: p.gone }));
     for (const ws of this.sockets(except)) {
       const id = ws.deserializeAttachment()?.id;
-      if (id) this.send(ws, { type: 'room', room: { code, roomName, mode, max, status, host, sheepNamed, players: list }, you: id, now: Date.now(), notice });
+      if (id) this.send(ws, { type: 'room', room: { code, roomName, mode, options: cleanOptions(options), max, status, host, sheepNamed, players: list }, you: id, now: Date.now(), notice });
     }
   }
   sendGame(ws, p, events) {
@@ -207,7 +207,7 @@ const MESSAGES = {
     if (d.players.some(p => !p.ready)) throw new RuleError('Not everyone is ready.');
     d.players = shuffle(d.players, secureRandom);          // draw lots for turn order
     const flock = (await this.env.FLOCK.getByName('all').list()).map(x => x.name);
-    d.game = createGame({ mode: d.mode, players: d.players.map(p => ({ name: p.name, colour: p.colour })), flock });
+    d.game = createGame({ mode: d.mode, options: d.options, players: d.players.map(p => ({ name: p.name, colour: p.colour })), flock });
     d.players.forEach((p, i) => { p.colour = d.game.players[i].colour; });      // the beginner setup draws colours at random
     d.sheepNamed = null;
     d.status = 'playing';

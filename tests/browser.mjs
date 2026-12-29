@@ -48,6 +48,7 @@ const decide = page => page.evaluate(async () => {
   const link = t => all('.ribbon .link').find(b => b.textContent === t);
   const shake = all('.slip button').find(b => b.textContent === 'Pay' || b.textContent === 'Refuse'); if (shake) { const b = any(all('.slip button:not(:disabled)')), l = b.textContent; click(b); return did(l); }
   if (all('.slip').some(x => x.textContent.startsWith('Your demand')) && Math.random() < 0.98) return 'wait';
+  if (link('Chase the robber away') && Math.random() < 0.3) { click(link('Chase the robber away')); return did('chase'); }
   if (link('Extort someone first') && Math.random() < 0.15) { click(link('Extort someone first')); return did('extort'); }
   if (q('.ribbon .skip') && Math.random() < 0.4) { click(q('.ribbon .skip')); return did('skip amendment'); }
   if (link('Pick another road')) did('amend');
@@ -59,9 +60,10 @@ const decide = page => page.evaluate(async () => {
   const act = t => all('.act:not(.dim)').find(b => b.textContent.startsWith(t)), end = act('End');
   if (!end) return 'wait';
   for (const t of ['City', 'Settlement']) if (act(t)) { click(act(t)); return did(t); }
+  if (act('Feed') && Math.random() < 0.6) { click(act('Feed')); return did('Feed'); }
+  if (act('Knight') && Math.random() < 0.4) { click(act('Knight')); return did('Knight'); }
   if (act('Draw') && Math.random() < 0.6) { click(act('Draw')); return did('Draw'); }
   if (act('Road') && Math.random() < 0.45) { click(act('Road')); return did('Road'); }
-  if (act('Fortune') && Math.random() < 0.12) { click(act('Fortune')); return did('fortune'); }
   if (act('Trade') && Math.random() < 0.25 && !q('.slip')) {
     click(act('Trade'));
     const [others, bank] = document.querySelectorAll('.trade section');
@@ -99,10 +101,16 @@ try {
   await solo.fill('.sheepform input', 'Shaun'); await solo.click('text=Name her'); assert.match(await solo.textContent('.sheepform'), /Shaun joins/);
   console.log('ok  pass-and-play game finished:', await solo.textContent('.victory h2'), JSON.stringify(await stats([solo])));
 
-  // 2. three browsers, one room
+  // 1b. the same with the expansion, where a landing may ask several people in turn to give up a city
+  const camp = await newPage('camp');
+  await toSetup(camp); await camp.click('text=One screen'); await camp.click('.numbers label:nth-child(2)'); await camp.click('.choice:has-text("King\'s Revenge")'); await camp.click('text=Claim the island');
+  await playAll([camp]); await wait(300); const end = await camp.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return { landings: s.raid.landings, options: s.options, medals: s.players.map(p => p.medals) }; }); assert.deepEqual(end.options, { raid: true, fortune: false }); assert.ok(end.landings > 0);
+  await camp.screenshot({ path: `${SHOTS}/camp-victory.png` }); console.log('ok  pass-and-play game with the expansion finished:', JSON.stringify(end), JSON.stringify(await stats([camp])));
+
+  // 2. three browsers, one room, expert map, expansion and fortune cards
   const pages = await Promise.all(['Ada', 'Bram', 'Cleo'].map(n => newPage(n)));
   for (const p of pages) await p.addInitScript(() => { window.WebSocket = class extends WebSocket { constructor(...a) { super(...a); window.__ws = this; } }; });
-  await toSetup(pages[0]); await pages[0].fill('.field:has-text("Your name") input', 'Ada'); await pages[0].click('.choice:has-text("Knight")'); await pages[0].click('text=Open the room');
+  await toSetup(pages[0]); await pages[0].fill('.field:has-text("Your name") input', 'Ada'); await pages[0].click('.choice:has-text("For experts")'); await pages[0].click('.choice:has-text("King\'s Revenge")'); assert.ok(await pages[0].isChecked('.choice:has-text("Without") input'), 'the expansion suggests no fortune cards'); await pages[0].click('.choice:has-text("With fortune cards")'); await pages[0].click('text=Open the room'); assert.match(await pages[0].textContent('.sheet'), /King's Revenge.*With fortune cards/);
   const code = (await pages[0].textContent('.codebox strong')).trim(); assert.match(code, /^[A-Z0-9]{6}$/);
   for (const p of pages.slice(1)) { await toSetup(p, `?room=${code}`); assert.equal(await p.inputValue('input.code'), code); await p.fill('.field:has-text("Your name") input', p.who); await p.click('button:has-text("Join the game")'); await p.waitForSelector('.codebox'); }
   assert.ok(await pages[0].isDisabled('button:has-text("Start the game")'));
@@ -117,7 +125,7 @@ try {
   // and once for certain while a window that must be answered is open
   let drops = 0, forced = 0;
   const flaky = async n => {
-    for (const p of pages) if (await p.evaluate(sure => { const must = !!document.querySelector('dialog.steal, dialog.verdict, dialog:has(.picker)'); if (!(sure ? must : Math.random() < 0.004)) return 0; window.__ws.close(); return must ? 2 : 1; }, n % 40 === 0).then(x => { if (x === 2) forced++; return x; })) drops++;
+    for (const p of pages) if (await p.evaluate(sure => { const must = !!document.querySelector('dialog.steal, dialog.verdict, dialog:has(.picker), .board.choosing'); if (!(sure ? must : Math.random() < 0.004)) return 0; window.__ws.close(); return must ? 2 : 1; }, n % 40 === 0).then(x => { if (x === 2) forced++; return x; })) drops++;
     return false;
   };
   await playAll(pages, { until: flaky }); await wait(600); console.log(`ok  survived ${drops} dropped connections, ${forced} of them with a window open`);

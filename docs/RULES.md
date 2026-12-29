@@ -4,7 +4,9 @@
 
 **Knight** is the expert game: land, numbers and harbours are shuffled (a 6 and an 8 are never neighbours) and players place their own pieces.
 
-Both play to 12 VP with 2 to 4 players. Victory Point cards never show in anyone's VP count, including your own, until the game ends. They still count: reach 12 with them on your turn and you win.
+Two more choices at setup, on top of either mode: with or without **The King's Revenge** (the expansion, below), and with or without **fortune cards**. Choosing the expansion switches fortune cards off, but you can switch them back on.
+
+Both play to 12 VP with 2 to 4 players (13 with the expansion). Victory Point cards never show in anyone's VP count, including your own, until the game ends. They still count: reach 12 with them on your turn and you win.
 
 ## House rules
 
@@ -20,8 +22,35 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 | Picking a card | Victims' hands are laid out face down in a freshly shuffled row. You point at one |
 | Desert | Send the robber there and take one resource of your choice **instead of** stealing |
 | Suburbs | You may settle right next to your own city. If the suburb becomes a city, the linked cities can no longer have suburbs and follow the normal distance rule |
-| Fortune | 1 wheat or 1 wood, **at most two per turn** |
+| Fortune | **Any double: whoever rolled it draws one card**, after the hexes have paid and before rolling again. Nobody else draws, and cards cannot be bought. The third double draws nothing: it already costs everyone half their cards |
 | The sheep | The winner names a sheep card. She travels between hands in every later game, and only whoever holds her sees her name. Online names are shared by everyone on your site; pass and play names stay on that device. The newest 19 are in play |
+
+## The King's Revenge
+
+A light Cities & Knights: only the knights and the attack. Its numbers are in `REVENGE` in `public/js/engine/config.js`, its words in `RAID` in `public/js/flavour.js`.
+
+1. **The fleet.** Every throw includes a third die with a ship on 3 of its 6 sides. A ship moves the fleet one step. After 7 it lands, before any hex pays. The ship is ignored on the first 7 of the game, which does not count.
+2. **Attack against defence.** The attack is the number of cities on the island. The defence is the strength of every knight who is awake. A tie is a win for the island.
+3. **The island holds.** The strongest defender gets a medal, 1 VP. If several are equal, each takes a development card instead.
+4. **The island falls.** Whoever defended least loses a city of their choice: it becomes a settlement again. Equals fall together. Players without a city are skipped. If your five settlements are already out, the fallen city becomes a sixth, and you cannot build another until you are below five.
+5. **Afterwards** every knight falls asleep and the fleet starts over.
+
+Knights cost 1 sheep and 1 ore, and stand on a free corner touching your road. The same price trains one from strength 1 to 2. Each player has 4. A knight sleeps, and counts for nothing, until he is fed 1 wheat. An awake knight next to the robber can chase him: you move the robber and steal, and the knight goes back to sleep. Not on the turn he was fed, and once per turn.
+
+### What changes from the base game
+
+| | Base | Expansion | Why |
+|---|---|---|---|
+| Points to win | 12 | 13 | You start one point higher, so there are still 10 to earn |
+| Start | 2 settlements | 1 settlement, 1 city | Otherwise the first attack finds nothing to take. Knight mode: your second placement is the city. Peasant mode: fixed per colour, chosen to keep the colours as even as they were |
+| Largest Army | 2 VP | None | It rewarded Knight cards, which no longer build an army. Medals take its place |
+| Knight card | Moves the robber | A free knight, already fed, or free training | Moving the robber is now what knights on the board do |
+
+Everything else is the same: costs, hand limit, extortion, suburbs, desert, amendment, doubles.
+
+### Left out of Cities & Knights
+
+Commodities, city improvements, metropolises, progress cards, city walls, the merchant, and knights that move, block roads or push each other away.
 
 ## Fortune cards
 
