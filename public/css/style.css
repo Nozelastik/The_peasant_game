@@ -70,6 +70,8 @@ input[type=text] { width: 100%; background: #f2e6c1; color: var(--ink); border: 
 input::placeholder { color: #1d171277; }
 input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: center; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choice:last-child:nth-child(odd) { grid-column: span 2; }
+.pickhead { font: 700 25px/1 var(--display); margin: 4px 0 -9px; }
 .choice input, .numbers input { position: absolute; opacity: 0; pointer-events: none; }
 .choice > span { display: grid; align-content: start; height: 100%; padding: 9px 12px 11px; border: 2px solid #1d171266; border-radius: 5px 8px 6px 9px; cursor: pointer; }
 .choice b { font: 700 23px/1.1 var(--display); }
@@ -182,7 +184,12 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 .spot:hover .mark, .spot:focus-visible .mark, .spot.picked .mark { animation: none; stroke: #fff; filter: brightness(1.35); } .spot:hover .hexmark, .spot.picked .hexmark, .spot:focus-visible .hexmark { fill-opacity: .42; }
 .spot:focus-visible .mark { stroke-width: 7; }
 .ghost { pointer-events: none; } .floating { opacity: .88; animation: bob .9s ease-in-out infinite alternate; } @keyframes bob { from { transform: translateY(-20px); } to { transform: translateY(-10px); } }
-.road.lifted { opacity: .35; }
+.road.lifted, .ship.lifted { opacity: .35; }
+/* A Sailor's Tale */
+.board .port-label.big { font-size: 23px; } .port .port-res.big { font-size: 19px; }
+.sea .ident { grid-template-columns: 100%; } .sea .own .stock { gap: 7px; justify-content: space-between; } .sea .own .piece { gap: 3px; } .sea .own .piece svg { width: 27px; height: 27px; } .sea .own .piece:first-child svg { width: 32px; height: 10px; } .sea .own .piece b { font-size: 20px; }
+.sea .others .stock { gap: 7px; } .sea .others .piece { gap: 3px; }
+.rim.water { stroke: #fff6dc; stroke-dasharray: 1 0; opacity: .95; } .board .gift { font: 800 17px var(--display); fill: #1d1712; } .ship { pointer-events: none; }
 .robber, .building, .road, .tile { pointer-events: none; }
 .zoom { position: fixed; z-index: 3; left: 8px; top: 8px; display: flex; gap: 7px; } .zoom button { width: 34px; height: 34px; font: 600 22px/1 var(--body); background: #b99a63; color: var(--ink); border: 2px solid var(--ink); border-radius: 6px 8px 5px 9px; box-shadow: 0 3px 0 #0007; }
 
@@ -285,10 +292,11 @@ dialog { border: 0; padding: 10px; background: none; color: var(--ink); max-widt
   .trade-cols { grid-template-columns: auto; gap: 18px; } .trade-cols section + section { border: 0; padding: 0; } .pick { width: 58px; } .picker { gap: 7px; } .steps button { width: 21px; } .steps small { font-size: 11px; } .devshow { flex-direction: column; align-items: center; } .names, .seats { grid-template-columns: 1fr; } .sheet { padding-inline: 17px; } .ribbon { font-size: 16px; } .zoom { position: absolute; left: 4px; top: auto; bottom: 4px; }
   .setup-screen { place-items: start center; }
 }
+@media (max-width: 1180px) and (min-width: 861px) { .sea .others .stock { gap: 4px; } .sea .others .piece { gap: 2px; } .sea .others .piece svg { width: 19px; height: 19px; } .sea .others .piece:first-child svg { width: 22px; height: 7px; } .sea .others .piece b { font-size: 15px; } }
 /* five or six players: smaller rafts, and the card piles move to the right-hand side */
 @media (min-width: 861px) {
   .crowd .others { --mini: 34px; gap: 8px; } .crowd .others .raft { gap: 3px; padding-block: 5px 6px; } .crowd .others .face { width: 32px; height: 32px; } .crowd .others .vp { width: 40px; height: 35px; } .crowd .others .vp b { font-size: 21px; } .crowd .others h3 { font-size: 18px; } .crowd .others .marker { width: 21px; height: 26px; font-size: 15px; }
-  .crowd .side .piles { flex: 0 1 142px; margin-top: auto; } .crowd .actions { margin-top: 0; }
+  :is(.crowd, .sea) .side .piles { flex: 0 1 142px; margin-top: auto; } :is(.crowd, .sea) .actions { margin-top: 0; }
 }
-@media (max-height: 800px) and (min-width: 861px) { .crowd .others { --mini: 26px; gap: 5px; } .crowd .others .raft { gap: 1px; padding-block: 3px 4px; } .crowd .others .face { width: 27px; height: 27px; } .crowd .others .vp { width: 35px; height: 30px; } .crowd .others .vp b { font-size: 18px; } .crowd .others h3 { font-size: 16px; } .crowd .others .stockrow { min-height: 20px; } .crowd .others .played .mini { width: 19px; } .crowd .side .piles { min-height: 100px; flex-basis: 104px; } }
+@media (max-height: 800px) and (min-width: 861px) { .crowd .others { --mini: 26px; gap: 5px; } .crowd .others .raft { gap: 1px; padding-block: 3px 4px; } .crowd .others .face { width: 27px; height: 27px; } .crowd .others .vp { width: 35px; height: 30px; } .crowd .others .vp b { font-size: 18px; } .crowd .others h3 { font-size: 16px; } .crowd .others .stockrow { min-height: 20px; } .crowd .others .played .mini { width: 19px; } :is(.crowd, .sea) .side .piles { min-height: 100px; flex-basis: 104px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

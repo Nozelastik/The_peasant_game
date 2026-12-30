@@ -11,7 +11,7 @@ import { fly, miniCards } from './ui/cards.js';
 import { sfx } from './ui/sound.js';
 import { sleep as rest, reduced, popup, h } from './ui/dom.js';
 import { card } from './ui/cards.js';
-import { AWARD, DEV, LOG, RAID, RES_NAME } from './flavour.js';
+import { AWARD, DEV, LOG, RAID, RES_NAME, SAIL } from './flavour.js';
 import { CHOICES } from './engine/fortune.js';
 
 const sleep = ms => rest(reduced() ? 40 : ms);      // no waiting for animations that do not play
@@ -23,7 +23,7 @@ async function newCard(e, t) {
   sfx('draw'); t.liftPile();
   if (e.p !== t.me) { t.toast(`${t.name(e.p)} draws a development card.`); await fly({ from: t.pile, to: t.place(e.p, 'dev'), back: 'dev', ms: 750, size: 74, endSize: 32, spin: 10 }); return; }
   await fly({ from: t.pile, to: t.centre, face: e.card, back: 'dev', flip: true, ms: 850, size: 82, endSize: 210, spin: 14 });
-  popup({ title: 'A new card', kind: 'reveal', body: [card(e.card), h('p', (t.raids && RAID.cards[e.card]) || DEV[e.card].text), h('p.small', e.card === 'victoryPoint' ? 'Nobody else can see it.' : 'Nobody else can see it. You can play it from your next turn.')],
+  popup({ title: 'A new card', kind: 'reveal', body: [card(e.card), h('p', t.cardText(e.card)), h('p.small', e.card === 'victoryPoint' ? 'Nobody else can see it.' : 'Nobody else can see it. You can play it from your next turn.')],
     actions: [{ label: 'Hide it in my hand', primary: true }], onclose: () => { sfx('card'); fly({ from: t.centre, to: t.place(e.p, 'dev'), face: e.card, ms: 480, size: 150, endSize: 74 }); } });
 }
 
@@ -51,11 +51,19 @@ export const AFTER = {
   bankEmpty(e, t) { t.toast(`The bank is out of ${RES_NAME[e.res]}.`); },
 
   build(e, t) {
-    if (!e.free) spend(t, e.p, { road: { wood: 1, brick: 1 }, settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 }, city: { ore: 3, wheat: 2 } }[e.type]);
+    if (!e.free) spend(t, e.p, { road: { wood: 1, brick: 1 }, ship: { wood: 1, sheep: 1 }, settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 }, city: { ore: 3, wheat: 2 } }[e.type]);
     setTimeout(() => sfx('build'), 300);      // when the piece lands (the drop itself is in board.js)
   },
   discard(e, t) { spend(t, e.p, e.res); t.toast(e.p === t.me ? 'You discard' : `${t.name(e.p)} discards`, miniCards(e.res)); },
   robber(e, t) { sfx('robber'); if (e.p !== t.me) t.toast(`${t.name(e.p)} moves the robber.`); return sleep(500); },
+  // A Sailor's Tale
+  port(e, t) { setTimeout(() => sfx('build'), 200); if (e.p !== t.me) t.toast(LOG.port(e, t.name), { toast: 1, ms: 1800 }); },
+  pirate(e, t) { sfx('ship'); if (e.p !== t.me) t.toast(`${t.name(e.p)} moves the pirate.`); return sleep(800); },
+  shipMoved(e, t) { sfx('ship'); if (e.p !== t.me) t.toast(LOG.shipMoved(e, t.name)); },
+  reveal(e, t) { sfx('draw'); t.board.flash([e.hex]); t.toast(SAIL.found[e.terrain] || `Land! It makes ${RES_NAME[e.terrain]}.`); return sleep(500); },
+  isle(e, t) { sfx('award'); t.banner(e.p === t.me ? `A new island: +${e.n} VP` : `${t.name(e.p)} settles a new island: +${e.n} VP`, e.p); return sleep(900); },
+  gold(e, t) { if (e.p !== t.me) t.toast(LOG.gold(e, t.name)); },
+  goldTaken(e, t) { AFTER.plenty(e, t); },
   // house rules
   friendly(e, t) { sfx('award'); t.banner('Friendly robber: roll again', e.p); return sleep(700); },
   double(e, t) { sfx('award'); t.banner(e.fortune ? 'Double! Fortune calls' : 'Double! Roll again', e.p); return sleep(e.fortune ? 1100 : 500); },

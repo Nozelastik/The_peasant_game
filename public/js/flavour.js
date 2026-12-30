@@ -47,6 +47,24 @@ export const RAID = {
     'You start with a settlement and a city. A Knight card is a free knight, already fed, or a free lesson. There is no Largest Army.',
   ],
 };
+// The words of A Sailor's Tale.
+export const SAIL = {
+  gold: 'Take your pick from the gold river.', nowhere: 'A ship needs open water next to one of your buildings or ships, away from the pirate.',
+  stuck: 'Only the last ship of a line that leads nowhere yet can move. Not one you built this turn, and not one next to the pirate.',
+  tokens: 'VP for settling islands where you did not start',
+  found: { sea: 'More water. Lots of it.', gold: 'Gold! There is gold in that river!' },
+  cards: { knight: 'Move the robber or the pirate and steal a card from someone next to him. Counts toward the Largest Army.', roadBuilding: 'Build two roads, two ships, or one of each, for free.' },
+  rules: [
+    'A ship costs 1 wood and 1 sheep and lies on the edge of a sea hex, coasts included. It starts at one of your buildings or goes on from one of your ships.',
+    'Roads and ships never join directly: there has to be a building of yours between them. Both count toward the Longest Road.',
+    'Where a line of ships reaches land you can settle, and go on by road or by ship.',
+    'Once per turn you may move one ship: the last of a line that does not yet link two of your buildings. Not one you built this turn.',
+    'On a 7 or with a Knight, move the robber or the pirate. The pirate stays at sea. He steals from somebody with a ship on his hex, and no ship can be built there, or moved there or away, while he is around.',
+    'The gold river pays cards of your choice: 1 for a settlement, 2 for a city.',
+    'These are the official rules. The house rules and fortune cards of the base game are not used here.',
+  ],
+};
+export const devText = (rules, type) => (rules.raid && RAID.cards[type]) || (rules.sea && SAIL.cards[type]) || DEV[type].text;
 export const AWARD = { longestRoad: 'Longest Road', largestArmy: 'Largest Army' };
 
 const pick = l => l[Math.floor(Math.random() * l.length)];
@@ -68,9 +86,17 @@ export const LOG = {
   noSteal: () => 'The robber finds nobody worth robbing.',
   build: (e, n) => ({
     road: pick([`${n(e.p)} builds a road. It mostly goes somewhere.`, `${n(e.p)} builds a road.`]),
+    ship: pick([`${n(e.p)} launches a ship. It floats, mostly.`, `${n(e.p)} launches a ship.`]),
     settlement: pick([`${n(e.p)} raises a settlement. The roof is optimistic.`, `${n(e.p)} raises a settlement.`]),
     city: pick([`${n(e.p)} builds a city. It has a second chicken.`, `${n(e.p)} upgrades to a city.`]),
   })[e.type],
+  port: (e, n) => `${n(e.p)} puts up a harbour${e.type === 'any' ? '' : ` for ${RES_NAME[e.type]}`}.`,
+  shipMoved: (e, n) => `${n(e.p)} moves a ship. The crew was not asked.`,
+  pirate: (e, n) => `${n(e.p)} points the pirate at somebody.`,
+  reveal: (e, n) => (e.terrain === 'sea' ? `${n(e.p)} sails into the fog and finds water.` : `${n(e.p)} sails into the fog and finds ${e.terrain === 'gold' ? 'gold' : RES_NAME[e.terrain]}.`),
+  isle: (e, n) => `${n(e.p)} settles a new island: ${e.n} VP more.`,
+  gold: (e, n) => `The river owes ${n(e.p)} ${e.n} card${e.n > 1 ? 's' : ''}.`,
+  goldTaken: (e, n) => `${n(e.p)} fishes ${listRes(e.res)} out of the river.`,
   buyDev: (e, n) => `${n(e.p)} draws a development card.`,
   playDev: (e, n) => `${n(e.p)} plays ${DEV[e.card].name}.`,
   plenty: (e, n) => `${n(e.p)} takes ${listRes(e.res)} from the bank.`,

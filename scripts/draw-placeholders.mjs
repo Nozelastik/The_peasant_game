@@ -28,9 +28,24 @@ const line = (x1, y1, x2, y2, sw = 2, c = INK, o = 1) => `<path d="M${f(x1)} ${f
 const hatch = (x, y, w, h, n, c = INK, sw = 2, o = 0.6, slant = 0.4) => Array.from({ length: n }, (_, i) => { const px = x + (i / n) * w; return line(px, y + R(0, 5), px - h * slant + R(-2, 2), y + h * R(0.7, 1), R(sw * 0.6, sw), c, o); }).join('');
 const svg = (w, h, body, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" ${extra}>${body}</svg>`;
 
-/* ---------- terrain, 600 x 693, seen from a tall horse ---------- */
+/* ---------- terrain, 600 x 693, seen from a tall horse. gold and fog are for A Sailor's Tale ---------- */
 const W = 600, H = 693, bg = c => `<rect width="${W}" height="${H}" fill="${c}"/>`;
 const terrain = {
+  gold() {
+    let s = bg('#a8773a');
+    for (let i = 0; i < 22; i++) s += path(blob(R(0, W), R(0, H), R(60, 140), R(40, 90)), P(['#b98645', '#96672f', '#c2934f', '#8a5d2b']), 'none', 0, 'opacity=".7"');
+    for (let i = 0; i < 26; i++) { const x = R(0, W), y = R(0, H); s += path(blob(x, y, R(16, 34), R(12, 24), 8, 0.16), P(['#7d5a34', '#8f6b42', '#6d4c2b']), INK, 3.5) + hatch(x + 4, y - 4, 14, 16, 4, INK, 2, 0.6); }
+    const bend = [[-30, 130], [130, 190], [250, 130], [390, 230], [330, 370], [180, 420], [200, 560], [400, 600], [640, 540]], d = `M${bend[0]}` + bend.slice(1).map((q, i) => { const m = [(bend[i][0] + q[0]) / 2, (bend[i][1] + q[1]) / 2]; return `Q${bend[i]} ${m}`; }).join('') + `L${bend.at(-1)}`;
+    s += path(d, 'none', INK, 118) + path(d, 'none', '#e0b040', 108) + path(d, 'none', '#f0cd62', 78) + path(d, 'none', '#fbe79c', 22, 'stroke-dasharray="70 46"') + path(d, 'none', '#b27e1f', 5, 'stroke-dasharray="26 60" transform="translate(4 24)"') + path(d, 'none', '#b27e1f', 5, 'stroke-dasharray="40 80" transform="translate(-6 -22)"');
+    for (let i = 0; i < 40; i++) { const x = R(20, W - 20), y = R(20, H - 20), r = R(7, 14); s += path(poly([[x, y - r], [x + r, y - r * 0.2], [x + r * 0.6, y + r], [x - r * 0.7, y + r * 0.8], [x - r, y - r * 0.1]], 1.5), P(['#f3cf5b', '#e2ad33', '#ffe58d']), INK, 2.6); }
+    return s;
+  },
+  fog() {      // the back of a tile nobody has seen yet
+    let s = bg('#b9ae92');
+    for (let i = 0; i < 26; i++) s += path(blob(R(0, W), R(0, H), R(80, 170), R(40, 90)), P(['#c9bfa4', '#aba083', '#d5ccb3', '#9f9579']), 'none', 0, 'opacity=".7"');
+    for (let i = 0; i < 13; i++) { const x = R(30, W - 60), y = R(40, H - 40), r = R(26, 52); s += path(`M${f(x - r * 2)} ${f(y)}q${f(r)} ${f(-r * 0.7)} ${f(r * 2)} 0t${f(r * 1.6)} ${f(-r * 0.2)}q${f(r * 0.7)} ${f(-r * 0.9)} ${f(-r * 0.3)} ${f(-r * 0.9)}q${f(-r * 0.7)} ${f(r * 0.1)} ${f(-r * 0.3)} ${f(r * 0.5)}`, 'none', '#6d6449', 6, 'opacity=".55"'); }
+    return s + `<text x="300" y="452" text-anchor="middle" font-family="Grenze Gotisch Variable" font-weight="800" font-size="330" fill="${INK}" opacity=".78">?</text>`;
+  },
   wood() {
     let s = bg('#2c4327');
     for (let y = 10; y < H + 60; y += 44) for (let x = R(-20, 10); x < W + 30; x += R(44, 66)) {
@@ -137,6 +152,13 @@ const pieces = {
       + path('M6 108L60 132L150 112V122L60 143L6 118Z', '#a09272') + path('M6 108L60 132V143L6 118Z', '#c3b48f') + path('M20 114v8M34 120v8M48 127v8M80 128v9M104 122v9M128 117v9', 'none', INK, 2);
   })(), 'overflow="visible"'),
   road: svg(160, 34, path('M5 13Q3 6 10 5L150 4Q158 6 156 14L154 26Q152 32 146 31L14 32Q6 30 5 24Z', V.d) + path('M5 11Q4 5 10 4L150 3Q157 5 155 12Q154 19 147 18L14 19Q6 18 5 11Z', V.c) + path('M20 9L70 8M88 12L140 10M30 14L58 14', 'none', V.l, 2.6) + path('M44 4v15M112 3v16', 'none', INK, 2.5), 'preserveAspectRatio="none"'),
+  // A Sailor's Tale. The sails carry the colour, so a line of ships reads from afar.
+  ship: svg(120, 112, path('M10 74Q34 66 66 67Q94 67 112 61Q104 74 74 81Q34 86 10 74Z', '#3b2613', INK, 3.5) + path('M10 74Q34 86 74 81Q104 74 112 61Q109 88 90 99L36 102Q14 94 10 74Z', '#8a5c33', INK, 4) + path('M74 81Q104 74 112 61Q109 88 90 99L70 101Q77 90 74 81Z', '#5e3c1f', INK, 3) + path('M15 84Q44 95 72 89M23 93Q50 100 70 96', 'none', INK, 2.2) + path('M12 76Q38 88 75 82Q104 75 111 64', 'none', '#c79a62', 2.8)
+    + path('M58 78V4h6V78Z', '#6b4524', INK, 2.6) + path('M64 9Q108 12 103 52Q92 62 64 57Q78 34 64 9Z', V.c, INK, 3.8) + path('M86 15Q108 24 103 52Q97 60 84 59Q96 38 86 15Z', V.d, 'none', 0) + path('M64 9Q108 12 103 52Q92 62 64 57', 'none', INK, 3.8) + path('M70 23q15 0 27 7M72 40q14 1 28 5', 'none', V.l, 3)
+    + path('M58 13Q26 22 20 54Q38 62 58 56Q48 36 58 13Z', V.d, INK, 3.8) + path('M58 13Q48 36 58 56Q50 59 42 59Q38 36 58 13Z', V.c, 'none', 0) + path('M58 13Q26 22 20 54Q38 62 58 56', 'none', INK, 3.8) + path('M20 54L12 74M103 52L111 62', 'none', INK, 2), 'overflow="visible"'),
+  pirate: svg(130, 124, path('M8 82Q36 73 72 74Q104 74 124 66Q115 82 82 90Q38 96 8 82Z', '#120d0b', INK, 3.5) + path('M8 82Q38 96 82 90Q115 82 124 66Q121 98 100 110L40 114Q14 106 8 82Z', '#3a2c26', INK, 4.5) + path('M82 90Q115 82 124 66Q121 98 100 110L78 113Q86 100 82 90Z', '#241a16', INK, 3.5) + path('M14 94Q48 106 80 99M24 105Q54 112 78 107', 'none', INK, 2.4) + path('M10 84Q42 98 83 91Q114 84 123 69', 'none', '#7d5b49', 3) + '<circle cx="36" cy="101" r="4" fill="#0d0908"/><circle cx="56" cy="103" r="4" fill="#0d0908"/>'
+    + path('M62 86V-2h7V86Z', '#4c3422', INK, 3) + path('M22 12Q66 22 112 10Q124 40 112 66Q66 78 24 66Q12 40 22 12Z', '#2b2522', INK, 4.5) + path('M88 15Q112 10 112 10Q124 40 112 66Q104 69 92 70Q104 42 88 15Z', '#171312', 'none', 0) + path('M30 66l8-12l6 13M84 71l6-14l8 11', 'none', INK, 3.5)
+    + path(blob(66, 38, 17, 16, 11, 0.05), '#e6dcc0', INK, 3) + path('M57 50h18v9h-18z', '#e6dcc0', INK, 3) + path('M63 51v7M69 51v7', 'none', INK, 2.4) + `<circle cx="59.5" cy="38" r="4.6" fill="${INK}"/><circle cx="72.5" cy="38" r="4.6" fill="${INK}"/>` + path('M66 43l-2.4 5h4.8z', INK, INK, 1.5) + path('M69-2L94-9L88-1L96 6L69 6Z', '#171312', INK, 2.6), 'overflow="visible"'),
   // pointing straight at you: the top, and the cut end facing you
   'road-down': svg(40, 180, path('M5 160L5 170Q6 178 14 178H27Q34 178 35 170V160Z', V.d) + path('M12 3H28Q36 4 36 14L37 158Q36 167 28 167H12Q4 167 3 158L4 14Q5 4 12 3Z', V.c) + path('M12 16L11 74M28 20L29 88M12 100L11 150M28 108L28 152', 'none', V.l, 2.8) + path('M4 48H36M4 92H36M4 134H36', 'none', INK, 2.6) + path('M14 173h12', 'none', V.c, 2), 'preserveAspectRatio="none"'),
   robber: svg(90, 130, `<ellipse cx="46" cy="120" rx="36" ry="9" fill="${INK}" opacity=".45"/>` + path('M12 118Q14 70 28 48Q46 34 62 48Q78 70 80 118Q46 130 12 118Z', '#3a3330', INK, 4) + path('M46 44Q60 70 58 122Q80 122 80 116Q78 70 62 48Z', '#241e1c', 'none', 0) + path('M22 48Q20 10 46 6Q72 10 70 48Q46 66 22 48Z', '#4b413c', INK, 4) + path('M31 44Q30 24 46 22Q62 24 61 44Q46 56 31 44Z', '#15100e', INK, 2.5) + '<circle cx="40" cy="38" r="3.6" fill="#e3b54e"/><circle cx="53" cy="38" r="3.6" fill="#e3b54e"/>' + path('M58 78Q86 74 86 96Q84 114 66 112Q52 108 58 78Z', '#c9a867', INK, 4) + path('M60 80q10 4 18-3', 'none', INK, 3.5) + path('M20 84Q8 78 6 92', 'none', INK, 5), 'overflow="visible"'),
@@ -182,7 +204,7 @@ const paper = svg(500, 500, `<rect width="500" height="500" fill="#dbc893"/>` + 
 
 /* ---------- write everything ---------- */
 const raster = {}, vector = {};
-for (const t in terrain) { seed = 11 + t.length * 97; raster[`tiles/${t}`] = svg(W, H, terrain[t]()); if (t !== 'desert') raster[`tiles/${t}-2`] = svg(W, H, terrain[t]()); }
+for (const t in terrain) { seed = 11 + t.length * 97; raster[`tiles/${t}`] = svg(W, H, terrain[t]()); if (t !== 'desert' && t !== 'fog') raster[`tiles/${t}-2`] = svg(W, H, terrain[t]()); }
 for (const r in resources) { const c = resources[r](); raster[`cards/${r}`] = r === 'wheat' ? cut(528, 497, '-4 40 308 290', c.art) : cut(528, 620, '18 16 264 310', c.art); raster[`cards/frame-${r}`] = frame(c); }
 for (const d in devs) raster[`cards/dev-${d}`] = devs[d]();
 raster['cards/back-resource'] = back('#5b4327', '#8a6a3f', '#e0c88f', sack);

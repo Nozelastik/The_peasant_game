@@ -99,6 +99,12 @@ test('six players online: two new colours, two of them act in every turn; the ex
   const small = await post('/api/rooms', { name: 'x', max: 6, options: { raid: true } }), c = await new Client(small).connect(); await until(() => c.room); assert.equal(c.room.max, 4);
   c.send({ type: 'colour', colour: 'purple' }); await wait(200); assert.notEqual(c.room.players[0].colour, 'purple'); c.close();
 });
+test('A Sailor\'s Tale online: three to start, hidden tiles stay hidden, whole games', async () => {
+  const two = await table(2, 'peasant', { sea: 'shores' }); two.forEach(c => c.send({ type: 'ready', ready: true })); await until(() => two[0].room.players.every(p => p.ready)); two[0].send({ type: 'start' }); await until(() => two[0].errors.length); assert.match(two[0].errors[0], /three/); two.forEach(c => c.close());
+  const cs = await begin(await table(3, 'peasant', { sea: 'fog', raid: true })); assert.deepEqual(cs[0].room.options, { raid: false, fortune: false, sea: 'fog' }); assert.equal(cs[0].room.max, 3); const spy = () => cs.forEach(c => { const v = JSON.stringify(c.view); assert.ok(!v.includes('secret')); });
+  await play(cs, seeded(5), v => { spy(); return false; }); assert.equal(cs[0].view.phase, 'over'); assert.deepEqual(cs[0].view.hexes, cs[1].view.hexes); cs.forEach(c => c.close());
+  const nw = await begin(await table(4, 'peasant', { sea: 'world' })); assert.equal(nw[0].room.mode, 'knight'); assert.equal(nw[0].view.phase, 'setupPort'); assert.ok(nw[0].view.nextPort && !nw[0].view.portStack); await play(nw, seeded(6), v => v.turnNo > 30); assert.equal(nw[0].view.ports.length, 10); nw.forEach(c => c.close());
+});
 test('four players: beginner setup draws colours', async () => { const cs = await begin(await table(4, 'peasant')); assert.deepEqual(cs[0].room.players.map(p => p.colour), cs[0].view.players.map(p => p.colour)); assert.equal(cs[0].room.max, 4); await play(cs, seeded(6), v => v.turnNo > 8); assert.equal(cs[3].view.players.length, 4); cs.forEach(c => c.close()); });
 test('disconnect, reconnect with the same hand, survive a server restart, reclaim by name', async () => {
   const cs = await begin(await table(3)), rng = seeded(8);

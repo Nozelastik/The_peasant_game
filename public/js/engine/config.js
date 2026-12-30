@@ -139,6 +139,8 @@ const seaRules = (mode, id) => ({
   ...MODES[mode], start: null, terrain: null, numbers: null, ports: null, portSpots: null, big: null,
   limits: { ...PEASANT.limits, ship: SEA.ships }, victoryPoints: SCENARIOS[id].points, house: Object.fromEntries(Object.keys(HOUSE).map(k => [k, false])), sea: SCENARIOS[id],
 });
+// Whether colours and houses are laid out by the map itself.
+export const drawnByLot = (mode, options) => !!rulesFor(mode, options).start;
 const made = {};
 export function rulesFor(mode, options, big = false) {
   const o = cleanOptions(options), key = `${mode}.${o.raid}.${o.fortune}.${big}.${o.sea || ''}`;

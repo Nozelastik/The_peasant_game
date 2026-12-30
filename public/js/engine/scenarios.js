@@ -44,7 +44,7 @@ export const SCENARIOS = {
   },
   islands: {
     name: 'The Four Islands',
-    blurb: 'Four islands of the same size. Start on one or two, then go and bother the others.',
+    blurb: 'Four islands and no mainland. Start on one or two, then go and bother the others.',
     points: 13, bonus: 2, robber: '12',
     note: 'Start on one or two islands. The first settlement on each of the others is worth 2 VP more.',
     3: {

@@ -54,6 +54,7 @@ const decide = page => page.evaluate(async () => {
   if (link('Extort someone first') && Math.random() < 0.15) { click(link('Extort someone first')); return did('extort'); }
   if (q('.ribbon .skip') && Math.random() < 0.4) { click(q('.ribbon .skip')); return did('skip amendment'); }
   if (link('Pick another road')) did('amend');
+  for (const [t, p] of [['A ship instead', 0.4], ['The pirate instead', 0.4], ['A road instead', 0.1], ['The robber instead', 0.1]]) if (link(t) && Math.random() < p) { click(link(t)); return did(t); }
   const spots = all('.spot'), foes = all('.spot[aria-label^="knight"]'); if (foes.length && Math.random() < 0.6) { click(any(foes)); return did('spot'); }
   if (spots.length) { click(spots[0].getAttribute('aria-label').startsWith('corner') || spots[0].getAttribute('aria-label').startsWith('settlement') ? spots.sort((a, b) => worth(b) - worth(a))[0] : any(spots)); return did('spot'); }
   const answers = all('.slip button:not(:disabled)'); if (answers.length && Math.random() < 0.8) { const b = any(answers), l = b.textContent; click(b); return did(l); }
@@ -67,6 +68,8 @@ const decide = page => page.evaluate(async () => {
   if (act('Knight') && Math.random() < 0.4) { click(act('Knight')); return did('Knight'); }
   if (act('Draw') && Math.random() < 0.6) { click(act('Draw')); return did('Draw'); }
   if (act('Road') && Math.random() < 0.45) { click(act('Road')); return did('Road'); }
+  if (act('Ship') && Math.random() < 0.4) { click(act('Ship')); return did('Ship'); }
+  if (act('Move a ship') && Math.random() < 0.15) { click(act('Move a ship')); return did('Move a ship'); }
   if (act('Trade') && Math.random() < 0.25 && !q('.slip')) {
     click(act('Trade'));
     const parts = [...document.querySelectorAll('.trade section')], bank = parts.at(-1), others = parts.length > 1 && parts[0];      // acting second: only the bank
@@ -117,6 +120,17 @@ try {
   await crowd.click('.choice:has-text("Base game")'); await crowd.click('.numbers label:nth-child(5)'); await crowd.click('text=Claim the island');
   let six = 0; await playAll([crowd], { until: async () => ++six === 300 && !await crowd.screenshot({ path: `${SHOTS}/six.png` }) }); await wait(300); const big = await crowd.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return { map: s.map, n: s.players.length, turns: s.turnNo, winner: s.players[s.winner].colour, half: s.pair.half }; }); assert.equal(big.map, 'big'); assert.equal(big.n, 6);
   console.log('ok  six-player game finished:', JSON.stringify(big), JSON.stringify(await stats([crowd])));
+
+  // 1d. A Sailor's Tale: a whole New World, harbours first, and a while in the fog, where tiles turn over
+  const crew = await newPage('crew');
+  await toSetup(crew); await crew.click('text=One screen'); await crew.click('.choice:has-text("A Sailor\'s Tale")'); assert.equal(await crew.locator('.numbers label').count(), 2, '3 or 4 players'); assert.equal(await crew.locator('.choice:has-text("fortune")').count(), 0); assert.equal(await crew.locator('.choice:has-text("Peasant")').count(), 0, 'the New World is always shuffled');
+  await crew.click('.numbers label:nth-child(1)'); await crew.click('text=Claim the island'); assert.match(await crew.textContent('.ribbon'), /place this harbour/);
+  await playAll([crew]); await wait(300); await crew.screenshot({ path: `${SHOTS}/sea-victory.png` });
+  const voyage = await crew.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return { sea: s.options.sea, ports: s.ports.length, ships: Object.keys(s.ships).length, drawn: document.querySelectorAll('.board .ship').length, tokens: s.players.map(p => p.tokens), turns: s.turnNo }; });
+  assert.equal(voyage.ports, 10); assert.equal(voyage.ships, voyage.drawn); console.log('ok  New World finished:', JSON.stringify(voyage), JSON.stringify(await stats([crew])));
+  await crew.click('.victory button:has-text("Leave")'); await crew.click('text=Hear the proclamation'); await crew.click('text=SKIP'); await crew.click('text=PLAY'); await crew.click('text=One screen'); await crew.click('.choice:has-text("Into the Fog")'); await crew.click('.choice:has-text("Peasant")'); await crew.click('text=Claim the island');
+  const hiddenAtStart = await crew.locator('.tile[data-land="fog"]').count(); let sea = 0; await playAll([crew], { until: async () => ++sea > 900 }); const left = await crew.locator('.tile[data-land="fog"]').count(); assert.equal(hiddenAtStart, 12); assert.ok(left < 12, 'somebody found something');
+  const seen = await crew.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return [s.hexes.filter(h => h.terrain === 'fog').length, s.hexes.filter(h => h.number).length, document.querySelectorAll('.token').length]; }); assert.equal(left, seen[0]); assert.equal(seen[1], seen[2]); console.log('ok  sailed the fog:', 12 - left, 'tiles found');
 
   // 2. three browsers, one room, expert map, expansion and fortune cards
   const pages = await Promise.all(['Ada', 'Bram', 'Cleo'].map(n => newPage(n)));

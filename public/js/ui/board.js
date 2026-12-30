@@ -3,6 +3,7 @@
 import { geoOf } from '../engine/geometry.js';
 import { RES_NAME } from '../flavour.js';
 import { twoIsTwelve } from '../engine/rules.js';
+import { isLand } from '../engine/sea.js';
 import { url, has, pieceSVG, paint } from './assets.js';
 import { reduced } from './dom.js';
 
@@ -13,12 +14,13 @@ const pts = l => l.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 const hexPts = (r, dy = 0) => Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 180) * (60 * i - 90); return [Math.cos(a) * r * U, Math.sin(a) * r * U * TILT + dy]; });
 // silhouette of a slab: the hex top plus its sides going down by d
 const slab = (r, d) => { const p = hexPts(r); return [p[0], p[1], p[2], [p[2][0], p[2][1] + d], [p[3][0], p[3][1] + d], [p[4][0], p[4][1] + d], p[4], p[5]]; };
-const SIDE = { wood: '#1c2d19', sheep: '#566a2b', wheat: '#87611c', brick: '#5f2f1d', ore: '#383d3e', desert: '#94794a' };
+const SIDE = { wood: '#1c2d19', sheep: '#566a2b', wheat: '#87611c', brick: '#5f2f1d', ore: '#383d3e', desert: '#94794a', gold: '#6b4a22', fog: '#7d7459' };
 const RANK = ['', 'I', 'II', 'III'];
-const SPOT = { settlement: 'corner', city: 'settlement', road: 'edge', hex: 'land', knight: 'corner', wake: 'knight', move: 'corner' };
+const SPOT = { settlement: 'corner', city: 'settlement', road: 'edge', hex: 'land', knight: 'corner', wake: 'knight', move: 'corner', ship: 'water', port: 'coast', pirate: 'sea' };
 
 // The wooden tray: half its height, half its width along the top, half its width in the middle.
-const TRAYS = { base: [5.335, 3.08, 6.16], big: [6.85, 3.95, 7.9] };
+const TRAYS = { base: [5.335, 3.08, 6.16], big: [6.85, 3.95, 7.9], sea35: [6.4, 4.75, 7.25], sea42: [6.4, 5.5, 8.15] };
+const WATER = 11;           // how far below the land the ships float
 
 export function createBoard(host, view) {
   const GEO = geoOf(view), [TH, TW, TM] = TRAYS[view.map || 'base'], W = TM * U, H = TH * U * TILT;
@@ -31,10 +33,12 @@ export function createBoard(host, view) {
       <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="16"/></filter>
       <filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
     </defs>
-    <g class="cam"><g class="static"></g><g class="tokens"></g><g class="pieces"></g><g class="spots"></g><g class="ghost"></g></g></svg>
+    <g class="cam"><g class="static"></g><g class="land"></g><g class="tokens"></g><g class="pieces"></g><g class="spots"></g><g class="ghost"></g></g></svg>
     <div class="zoom"><button type="button" aria-label="Zoom in">+</button><button type="button" aria-label="Zoom out">−</button><button type="button" aria-label="Show the whole island">⌂</button></div>`;
   const svg = host.querySelector('svg'), cam = svg.querySelector('.cam'), L = n => svg.querySelector('.' + n);
   const g = (html, attrs = {}) => { const e = document.createElementNS(NS, 'g'); e.innerHTML = html; for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+  const sea = !!view.ships, wet = i => sea && !isLand(view.hexes[i]?.terrain || 'sea');      // A Sailor's Tale has open water and hidden tiles
 
   /* ----- things that never move ----- */
   // A thick wooden tray, filled with sea right up to the edge.
@@ -52,8 +56,16 @@ export function createBoard(host, view) {
     ${fo.map((q, i) => { const n = fo[(i + 1) % 6], k = frame()[i]; return `<path d="M${q[0]} ${q[1]}L${k[0]} ${k[1]}" stroke="#1d1712" stroke-width="2.5" opacity=".75"/>` + [0.33, 0.67].map(m => { const x = q[0] + (n[0] - q[0]) * m, y = q[1] + (n[1] - q[1]) * m; return `<circle cx="${x * 0.979}" cy="${y * 0.979}" r="5" fill="#4c5254" stroke="#1d1712" stroke-width="2"/><circle cx="${x * 0.979 - 1.5}" cy="${y * 0.979 - 1.5}" r="1.5" fill="#c3c8c4"/>`; }).join(''); }).join('')}
     <g clip-path="url(#tray)"><polygon ${P(frame())} fill="url(#seapat)"/><polygon ${P(frame())} fill="none" stroke="#0a2226" stroke-width="26" opacity=".38" filter="url(#soft2)"/></g>
     <polygon ${P(frame())} fill="none" stroke="#1d1712" stroke-width="5" stroke-linejoin="round"/>`;
+  L('static').innerHTML = s;
   const at = (i, inner, dy = 0) => `<g transform="translate(${X(GEO.hexes[i].x)} ${Y(GEO.hexes[i].y) + dy})">${inner}</g>`;
-  const each = (inner, dy) => GEO.hexes.map((_, i) => at(i, inner, dy)).join('');
+
+  /* ----- the land: redrawn only when a tile is turned over or a harbour is placed ----- */
+  const landKey = v => v.ports.length + v.hexes.map(h => h.terrain).join();
+  let landNow = null;
+  function drawLand(view) {
+  const wet = i => sea && !isLand(view.hexes[i].terrain), each = (inner, dy) => GEO.hexes.map((_, i) => (wet(i) ? '' : at(i, inner, dy))).join('');
+  let s = '';
+  if (sea) s += '<g clip-path="url(#tray)">' + GEO.hexes.map((g, i) => (view.hexes[i].terrain === 'sea' ? at(i, `<polygon points="${pts(hexPts(g.frame ? 0.93 : 0.96))}" fill="#a9cabb" fill-opacity="${g.frame ? 0.02 : 0.05}" stroke="#cfe6da" stroke-opacity="${g.frame ? 0.13 : 0.3}" stroke-width="2.5"/>`, WATER) : '')).join('') + '</g>';
   s += `<g filter="url(#soft2)" opacity=".5">${each(`<polygon points="${pts(hexPts(1.16))}" fill="#08191c"/>`, BASE + 12)}</g>`;
   s += `<g opacity=".5">${each(`<polygon points="${pts(hexPts(1.24))}" fill="#a9cabb"/>`, BASE)}</g>${each(`<polygon points="${pts(hexPts(1.2))}" fill="#3b777a"/>`, BASE)}`;
   s += each(`<polygon points="${pts(slab(1.1, BASE))}" fill="#8d7440" stroke="#1d1712" stroke-width="7" stroke-linejoin="round"/>`) + each(`<polygon points="${pts(slab(1.1, BASE))}" fill="#8d7440"/>`) + each(`<polygon points="${pts(hexPts(1.1))}" fill="#d3b878"/>`);
@@ -66,7 +78,16 @@ export function createBoard(host, view) {
     return [c, b, at(near[0], near[1], 0.55)].map(post).join('') + side(near) + (uy > -0.2 ? side(end) : '') + `<polygon points="${pts([a, b, c, e])}" fill="#b08a58" stroke="#1d1712" stroke-width="2.5" stroke-linejoin="round"/>`
       + Array.from({ length: Math.floor(d / 9) }, (_, k) => { const m = ((k + 0.7) * 9) / d, p = at(a, b, m), q = at(e, c, m); return `<path d="M${p[0]} ${p[1]}L${q[0]} ${q[1]}" stroke="#1d1712" stroke-width="1.8" opacity=".8"/>`; }).join('');
   };
-  const harbours = view.ports.map(({ edge, type }) => {
+  // On the open map a harbour is a sign on a raft: a boat would look like somebody's ship.
+  const raftport = ({ edge, type }) => {
+    const e = GEO.edges[edge], h = GEO.hexes[e.hexes.find(x => !wet(x))], k = 0.6 / 0.866, any = type === 'any', bx = X(e.x + (e.x - h.x) * k), by = Y(e.y + (e.y - h.y) * k) + WATER;
+    const m = [e.a, e.b].map(v => { const q = GEO.vertices[v], x1 = X(q.x), y1 = Y(q.y) + 2; return pier(x1, y1, bx + (x1 - bx) * 0.4, by + (y1 - by) * 0.4); }).join('');
+    return { by, wake: '', m: `${m}<g class="port" transform="translate(${bx} ${by})"><title>${any ? 'Harbour: trade any 3 alike for 1' : `Harbour: trade 2 ${RES_NAME[type]} for 1`}</title><ellipse cy="17" rx="47" ry="18" fill="#0c2428" opacity=".5"/><path d="M-40-15H40V17H-40Z" fill="#5a3b20" stroke="#1d1712" stroke-width="3" stroke-linejoin="round" transform="translate(0 7)"/><path d="M-40-19H40V15H-40Z" fill="#b08a58" stroke="#1d1712" stroke-width="3" stroke-linejoin="round"/>
+      <rect x="-33" y="-27" width="66" height="${any ? 32 : 44}" rx="3" fill="#e6d5a4" stroke="#1d1712" stroke-width="2.5"/><text y="${any ? -3 : -7}" text-anchor="middle" class="port-label big">${any ? '3:1' : '2:1'}</text>${any ? '' : `<text y="11" text-anchor="middle" class="port-res big">${RES_NAME[type]}</text>`}</g>` };
+  };
+  const harbours = view.ports.map(port => {
+    if (sea) return raftport(port);
+    const { edge, type } = port;
     const e = GEO.edges[edge], h = GEO.hexes[e.hexes[0]], nx = (e.x - h.x) / 0.866, ny = (e.y - h.y) / 0.866, out = Math.sign(nx);
     const bx = X(e.x + nx * 0.72), by = Y(e.y + ny * 0.72) + 10, any = type === 'any', art = `ports/${type}`;
     let m = [e.a, e.b].map(v => { const q = GEO.vertices[v], x1 = X(q.x), y1 = Y(q.y) + 2; return pier(x1, y1, bx + (x1 - bx) * 0.36, by + (y1 - by) * 0.36); }).join('');
@@ -80,6 +101,7 @@ export function createBoard(host, view) {
   }).sort((a, b) => a.by - b.by);
   s += harbours.map(x => x.wake).join('') + harbours.map(x => x.m).join('');        // all water first, then wood and sails
   view.hexes.forEach((hx, i) => {
+    if (hx.terrain === 'sea') return;
     const t = hx.terrain, art = i % 2 && has(`tiles/${t}-2`) ? `tiles/${t}-2` : `tiles/${t}`, w = 173.2, hgt = 200 * TILT;
     const img = k => `<image href="${url(k)}" x="${-w / 2}" y="${-hgt / 2}" width="${w}" height="${hgt}" preserveAspectRatio="none"/>`;
     const p = hexPts(1);
@@ -89,7 +111,7 @@ export function createBoard(host, view) {
       <polygon points="${pts(p)}" fill="none" stroke="#1d1712" stroke-width="2.2" stroke-linejoin="round"/>
       ${has('board/tile-border') ? img('board/tile-border') : ''}${has(`tiles/${t}-overlay`) ? img(`tiles/${t}-overlay`) : ''}</g>`, -RAISE);
   });
-  L('static').innerHTML = s;
+  L('land').innerHTML = s;
   L('tokens').innerHTML = view.hexes.map((hx, i) => {
     if (!hx.number) return '';
     const hot = hx.number === 6 || hx.number === 8, both = twoIsTwelve(view) && (hx.number === 2 || hx.number === 12), n = both ? 2 : 6 - Math.abs(7 - hx.number);
@@ -97,11 +119,14 @@ export function createBoard(host, view) {
       <image href="${url('board/token')}" x="-28" y="-24" width="56" height="46" preserveAspectRatio="none"/>
       <text y="6" text-anchor="middle" class="${hot ? 'hot' : both ? 'both' : ''}">${both ? '2/12' : hx.number}</text><g fill="${hot ? '#a32a22' : '#1d1712'}">${Array.from({ length: n }, (_, k) => `<circle cx="${(k - (n - 1) / 2) * 6}" cy="13" r="1.9"/>`).join('')}</g></g>`, -RAISE);
   }).join('');
+  landNow = landKey(view);
+  }
+  drawLand(view);
 
   /* ----- pieces ----- */
-  const roads = new Map(), builds = new Map(), knights = new Map();
+  const roads = new Map(), builds = new Map(), knights = new Map(), ships = new Map(), gifts = new Map();
   let onknight = () => {};
-  let robber = null;
+  let robber = null, pirate = null;
   const vars = c => Object.entries(paint(c)).map(([k, v]) => `${k}:${v}`).join(';');
   function roadMarkup(e, colour) {
     const a = GEO.vertices[GEO.edges[e].a], b = GEO.vertices[GEO.edges[e].b];
@@ -122,6 +147,17 @@ export function createBoard(host, view) {
     return `<g transform="translate(${X(q.x)} ${top(q.y)})">${awake ? `<ellipse cx="2" cy="6" rx="24" ry="10.5" fill="#1d1712" opacity=".5"/><ellipse class="halo" cy="5" rx="23" ry="10"/><g transform="translate(${-w / 2 - 1} ${-hh + 9})">${art}</g>`
       : `<ellipse cx="2" cy="11" rx="36" ry="10" fill="#1d1712" opacity=".5"/><g class="snorer" transform="translate(-34 13) rotate(-86) scale(1 .98)"><g transform="translate(${-w * 0.12} 0)">${art}</g></g><text class="zzz" x="17" y="-26">z<tspan dx="1" dy="-8" font-size="15">z</tspan></text>`}${badge}<rect class="hit" x="-${awake ? 26 : 36}" y="${awake ? -62 : -32}" width="${awake ? 52 : 74}" height="${awake ? 78 : 50}"/></g>`;
   }
+  // Where a ship floats: on its side of the map, but clear of the beach.
+  function berth(e) {
+    const g = GEO.edges[e], land = g.hexes.find(h => !wet(h)), coastal = land !== undefined && g.hexes.some(wet), h = GEO.hexes[land], k = coastal ? 0.2 / 0.866 : 0;
+    return [X(g.x + (coastal ? (g.x - h.x) * k : 0)), Y(g.y + (coastal ? (g.y - h.y) * k : 0)) + WATER];
+  }
+  function shipMarkup(e, colour) {
+    const [x, y] = berth(e), g = GEO.edges[e], a = GEO.vertices[g.a], b = GEO.vertices[g.b], dx = x - X(g.x), dy = y - Y(g.y), end = (p, q) => `${X(p.x + (q.x - p.x) * 0.1) + dx} ${Y(p.y + (q.y - p.y) * 0.1) + dy}`;
+    return `<path d="M${end(a, b)}L${end(b, a)}" stroke="#10272b" stroke-width="12" stroke-linecap="round" opacity=".55"/><path d="M${end(a, b)}L${end(b, a)}" stroke="var(--c-lit)" stroke-width="6.5" stroke-linecap="round"/><g transform="translate(${x} ${y})"><ellipse cx="1" cy="9" rx="31" ry="9" fill="#0c2428" opacity=".55"/><g class="bob" transform="translate(-31 -45)">${pieceSVG('ship', colour, 62, 58)}</g></g>`;
+  }
+  const pirateAt = i => [X(GEO.hexes[i].x), Y(GEO.hexes[i].y) + WATER];
+  const pirateMarkup = `<ellipse cy="20" rx="44" ry="13" fill="#0c2428" opacity=".6"/><g transform="translate(-45 -60)">${pieceSVG('pirate', null, 90, 86)}</g>`;
   const robberAt = i => [X(GEO.hexes[i].x) - 46, top(GEO.hexes[i].y) + 6];
   function drop(el) {
     if (reduced()) return;
@@ -131,6 +167,7 @@ export function createBoard(host, view) {
   function insertPiece(el, y) { el.dataset.y = y; const after = [...L('pieces').children].find(c => +c.dataset.y > y); L('pieces').insertBefore(el, after || null); }
 
   function render(v, quiet) {
+    if (landKey(v) !== landNow) { view = v; drawLand(v); }
     const colour = p => (p < 0 ? v.idle : v.players[p].colour);      // -1: an empty house, see layOut in rules.js
     svg.querySelectorAll('[data-land]').forEach(e => e.classList.toggle('dry', v.droughts.some(d => d.res === e.dataset.land)));
     for (const [at, b] of builds) if (!v.buildings[at]) { b.el.remove(); builds.delete(at); }        // taken by the plague
@@ -143,6 +180,19 @@ export function createBoard(host, view) {
       old?.el.remove();
       const el = g(buildMarkup(+at, b.type, colour(b.p)), { style: vars(colour(b.p)), class: 'building' });
       builds.set(at, { type: b.type, el }); insertPiece(el, Y(GEO.vertices[at].y)); if (!quiet) drop(el);
+    }
+    if (sea) {
+      const gone = [...ships].filter(([e, x]) => v.ships[e]?.p !== x.p); for (const [e, x] of gone) { x.el.remove(); ships.delete(e); }
+      for (const [e, { p }] of Object.entries(v.ships)) if (!ships.has(e)) {
+        const el = g(shipMarkup(+e, colour(p)), { style: vars(colour(p)), class: 'ship' }), [x, y] = berth(+e), from = gone.find(([, o]) => o.p === p); ships.set(e, { p, el }); insertPiece(el, y - WATER + 2);
+        if (!quiet && from) { const [fx, fy] = berth(+from[0]); if (!reduced()) el.animate([{ transform: `translate(${fx - x}px,${fy - y}px)` }, { transform: 'none' }], { duration: 900, easing: 'ease-in-out' }); } else if (!quiet) drop(el);
+      }
+      for (const [at, n] of Object.entries(v.bonus)) if (!gifts.has(at)) { const q = GEO.vertices[at], el = g(`<g transform="translate(${X(q.x) + 27} ${top(q.y) + 9})"><circle r="14.5" fill="#1d1712"/><circle r="12.5" fill="#d9a441"/><text y="6" text-anchor="middle" class="gift">+${n}</text></g>`, { class: 'building' }); gifts.set(at, el); insertPiece(el, Y(q.y) + 1); }
+      if (pirate?.at !== v.pirate) {
+        const [x, y] = pirateAt(v.pirate), from = pirate && pirateAt(pirate.at); pirate?.el.remove();
+        const el = g(`<g>${pirateMarkup}</g>`, { class: 'robber', transform: `translate(${x} ${y})` }); pirate = { at: v.pirate, el }; insertPiece(el, y);
+        if (from && !quiet && !reduced()) el.firstChild.animate([{ transform: `translate(${from[0] - x}px,${from[1] - y}px)` }, { transform: 'none' }], { duration: 1000, easing: 'ease-in-out' });
+      }
     }
     const men = v.knights || {}, left = [...knights].filter(([at, k]) => men[at]?.p !== k.p).map(([at, k]) => ({ at: +at, p: k.p }));
     for (const [at, k] of knights) { const now = men[at]; if (!now || k.look !== `${now.p}.${now.level}.${now.awake}`) { k.el.remove(); if (!now) knights.delete(at); } }
@@ -168,7 +218,7 @@ export function createBoard(host, view) {
     }
     svg.querySelectorAll('.token').forEach(t => { t.classList.toggle('blocked', +t.dataset.hex === v.robber); });
   }
-  function lift(e) { for (const [k, el] of roads) el.classList.toggle('lifted', +k === e); }      // the road being moved
+  function lift(e) { for (const [k, el] of roads) el.classList.toggle('lifted', +k === e); for (const [k, x] of ships) x.el.classList.toggle('lifted', +k === e); }      // the road being moved
   function flash(hexes) { for (const i of new Set(hexes)) svg.querySelector(`.tile[data-hex="${i}"]`)?.animate([{ transform: 'none' }, { transform: 'translateY(-9px)', filter: 'brightness(1.35)' }, { transform: 'none' }], { duration: 650, easing: 'ease-in-out' }); }
 
   /* ----- choosing a spot ----- */
@@ -178,6 +228,8 @@ export function createBoard(host, view) {
     ids.forEach((id, n) => {
       let inner;
       if (kind === 'hex') inner = `<g transform="translate(${X(GEO.hexes[id].x)} ${Y(GEO.hexes[id].y) - RAISE})"><polygon class="mark hexmark" points="${pts(hexPts(0.9))}"/></g>`;
+      else if (kind === 'pirate') { const [x, y] = pirateAt(id); inner = `<g transform="translate(${x} ${y})"><polygon class="mark hexmark" points="${pts(hexPts(GEO.hexes[id].frame ? 0.6 : 0.86))}"/></g>`; }
+      else if (kind === 'ship' || kind === 'port') { const [x, y] = berth(id), a = GEO.vertices[GEO.edges[id].a], b = GEO.vertices[GEO.edges[id].b], m = (k, l) => k + (l - k) * 0.24, ox = x - X(GEO.edges[id].x), oy = y - Y(GEO.edges[id].y), d = `M${X(m(a.x, b.x)) + ox} ${Y(m(a.y, b.y)) + oy}L${X(m(b.x, a.x)) + ox} ${Y(m(b.y, a.y)) + oy}`; inner = `<path d="${d}" class="hit" stroke-width="40"/><path d="${d}" class="rim water"/><path d="${d}" class="mark roadmark"/>`; }
       else if (kind === 'road') { const a = GEO.vertices[GEO.edges[id].a], b = GEO.vertices[GEO.edges[id].b], m = (k, l) => k + (l - k) * 0.2, d = `M${X(m(a.x, b.x))} ${top(m(a.y, b.y))}L${X(m(b.x, a.x))} ${top(m(b.y, a.y))}`; inner = `<path d="${d}" class="hit" stroke-width="40"/><path d="${d}" class="rim"/><path d="${d}" class="mark roadmark"/>`; }
       else { const q = GEO.vertices[id], ring = kind === 'city' || knights.has(String(id)); inner = `<g transform="translate(${X(q.x)} ${top(q.y) - (ring ? 12 : 0)})"><circle r="${ring ? 34 : 29}" class="hit"/><ellipse rx="${ring ? 34 : 17}" ry="${ring ? 30 : 14}" class="mark ${ring ? 'ring' : 'dot'}"/></g>`; }
       const el = g(inner, { class: 'spot', tabindex: 0, role: 'button', 'data-id': id, 'aria-label': `${(kind === 'knight' || kind === 'move') && knights.has(String(id)) ? 'knight' : SPOT[kind]} ${n + 1} of ${ids.length}` });
@@ -191,12 +243,14 @@ export function createBoard(host, view) {
     svg.querySelectorAll('.spot').forEach(e => e.classList.toggle('picked', kind !== null && +e.dataset.id === id));
     if (kind === null || kind === 'none') return;          // 'none': mark the choice, but draw no new piece
     let m;
-    if (kind === 'hex') { const [x, y] = robberAt(id); m = `<g transform="translate(${x - 24} ${y - 58})">${pieceSVG('robber', null, 48, 69)}</g>`; } else m = kind === 'knight' || kind === 'move' ? knightMarkup(id, colour, rank, true) : kind === 'road' ? roadMarkup(id, colour) : buildMarkup(id, kind, colour);
+    if (kind === 'pirate') { const [x, y] = pirateAt(id); m = `<g transform="translate(${x} ${y})">${pirateMarkup}</g>`; }
+    else if (kind === 'ship') m = shipMarkup(id, colour);
+    else if (kind === 'hex') { const [x, y] = robberAt(id); m = `<g transform="translate(${x - 24} ${y - 58})">${pieceSVG('robber', null, 48, 69)}</g>`; } else m = kind === 'knight' || kind === 'move' ? knightMarkup(id, colour, rank, true) : kind === 'road' ? roadMarkup(id, colour) : buildMarkup(id, kind, colour);
     box.append(g(m, { class: 'floating', style: colour ? vars(colour) : '' }));
   }
   // where something is on the screen, in page pixels
   function pointOf(kind, id) {
-    const q = kind === 'hex' ? GEO.hexes[id] : kind === 'road' ? GEO.edges[id] : GEO.vertices[id];
+    const q = kind === 'hex' || kind === 'pirate' ? GEO.hexes[id] : ['road', 'ship', 'port'].includes(kind) ? GEO.edges[id] : GEO.vertices[id];
     const p = new DOMPoint(X(q.x) * z + tx, (top(q.y) - (kind === 'hex' ? 0 : 8)) * z + ty).matrixTransform(screen());
     return { x: p.x, y: p.y };
   }
