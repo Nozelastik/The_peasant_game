@@ -74,7 +74,12 @@ const decide = page => page.evaluate(async () => {
     click(act('Trade'));
     const parts = [...document.querySelectorAll('.trade section')], bank = parts.at(-1), others = parts.length > 1 && parts[0];      // acting second: only the bank
     const rows = bank.querySelectorAll('.picker'), g = rows[0].querySelector('.pickcard:not(:disabled)');
-    if (g) { click(g); const have = r => +(document.querySelector(`.own [data-stack="${r}"] .count`)?.textContent || 0); click([...[...document.querySelectorAll('.trade section')].at(-1).querySelectorAll('.picker')[1].querySelectorAll('.pickcard:not(:disabled)')].sort((a, b) => have(a.getAttribute('aria-label')) - have(b.getAttribute('aria-label')))[0]); click([...document.querySelectorAll('.trade section')].at(-1).querySelector('.primary')); return did('banktrade'); }
+    if (g) {
+      click(g); const now = [...document.querySelectorAll('.trade section')].at(-1), have = r => +(document.querySelector(`.own [data-stack="${r}"] .count`)?.textContent || 0);
+      const get = [...now.querySelectorAll('.picker')[1].querySelectorAll('.pickcard:not(:disabled)')].sort((a, b) => have(a.getAttribute('aria-label')) - have(b.getAttribute('aria-label')))[0];
+      if (!get) { const left = now.querySelectorAll('.picker')[1].textContent, shut = document.querySelector('.popup-actions .plain, .popup-actions button'); window.__soldOut = [left, localStorage.getItem('tpg.local') && JSON.parse(localStorage.getItem('tpg.local')).state.bank]; click(shut); return did('bank sold out'); }
+      click(get); click([...document.querySelectorAll('.trade section')].at(-1).querySelector('.primary')); return did('banktrade');
+    }
     if (Math.random() < 0.8) { click(document.querySelector('.popup-actions .plain')); return did('looked at trades'); }
     if (!others) { click(document.querySelector('.popup-actions .plain')); return did('second half: bank only'); }
     const give = others.querySelectorAll('.picker')[0].querySelector('.pickcard:not(:disabled)'); if (give) click(give);
@@ -100,27 +105,28 @@ async function playAll(pages, { until = () => false, max = 40000 } = {}) {
 }
 const stats = async pages => { const t = {}; for (const p of pages) for (const [k, v] of Object.entries(await p.evaluate(() => window.__stats || {}))) t[k] = (t[k] || 0) + v; return t; };
 
+// Everything takes about ten minutes. PART=sea, or PART=solo,online, runs only some of it.
+const part = name => !process.env.PART || process.env.PART.split(',').includes(name);
 try {
-  // 1. one screen, four peasants
-  const solo = await newPage('solo');
-  await toSetup(solo); await solo.click('text=One screen'); await solo.click('.numbers label:nth-child(3)'); await solo.click('text=Claim the island');
-  await playAll([solo]); await wait(300); await solo.screenshot({ path: `${SHOTS}/local-victory.png` });
-  await solo.fill('.sheepform input', 'Shaun'); await solo.click('text=Name her'); assert.match(await solo.textContent('.sheepform'), /Shaun joins/);
-  console.log('ok  pass-and-play game finished:', await solo.textContent('.victory h2'), JSON.stringify(await stats([solo])));
-
+  if (part('camp')) {
   // 1b. the same with the expansion, where a landing may ask several people in turn to give up a city
   const camp = await newPage('camp');
   await toSetup(camp); await camp.click('text=One screen'); await camp.click('.numbers label:nth-child(2)'); await camp.click('.choice:has-text("King\'s Revenge")'); await camp.click('text=Claim the island');
   await playAll([camp]); await wait(300); const end = await camp.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return { landings: s.raid.landings, options: s.options, medals: s.players.map(p => p.medals) }; }); assert.deepEqual(end.options, { raid: true, fortune: false }); assert.ok(end.landings > 0);
   await camp.screenshot({ path: `${SHOTS}/camp-victory.png` }); console.log('ok  pass-and-play game with the expansion finished:', JSON.stringify(end), JSON.stringify(await stats([camp])));
+  }
 
+  if (part('six')) {
   // 1c. six peasants on the bigger island, two of them acting in every turn
   const crowd = await newPage('crowd');
   await toSetup(crowd); await crowd.click('text=One screen'); await crowd.click('.numbers label:nth-child(5)'); assert.equal(await crowd.locator('.names input').count(), 6); await crowd.click('.choice:has-text("King\'s Revenge")'); assert.equal(await crowd.locator('.numbers label').count(), 3, 'the expansion is for 2 to 4'); assert.equal(await crowd.locator('.names input').count(), 4);
   await crowd.click('.choice:has-text("Base game")'); await crowd.click('.numbers label:nth-child(5)'); await crowd.click('text=Claim the island');
   let six = 0; await playAll([crowd], { until: async () => ++six === 300 && !await crowd.screenshot({ path: `${SHOTS}/six.png` }) }); await wait(300); const big = await crowd.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return { map: s.map, n: s.players.length, turns: s.turnNo, winner: s.players[s.winner].colour, half: s.pair.half }; }); assert.equal(big.map, 'big'); assert.equal(big.n, 6);
+  const out = await crowd.evaluate(() => window.__soldOut); if (out) console.log('    bank sold out:', JSON.stringify(out));
   console.log('ok  six-player game finished:', JSON.stringify(big), JSON.stringify(await stats([crowd])));
+  }
 
+  if (part('sea')) {
   // 1d. A Sailor's Tale: a whole New World, harbours first, and a while in the fog, where tiles turn over
   const crew = await newPage('crew');
   await toSetup(crew); await crew.click('text=One screen'); await crew.click('.choice:has-text("A Sailor\'s Tale")'); assert.equal(await crew.locator('.numbers label').count(), 2, '3 or 4 players'); assert.equal(await crew.locator('.choice:has-text("fortune")').count(), 0); assert.equal(await crew.locator('.choice:has-text("Peasant")').count(), 0, 'the New World is always shuffled');
@@ -131,7 +137,9 @@ try {
   await crew.click('.victory button:has-text("Leave")'); await crew.click('text=Hear the proclamation'); await crew.click('text=SKIP'); await crew.click('text=PLAY'); await crew.click('text=One screen'); await crew.click('.choice:has-text("Into the Fog")'); await crew.click('.choice:has-text("Peasant")'); await crew.click('text=Claim the island');
   const hiddenAtStart = await crew.locator('.tile[data-land="fog"]').count(); let sea = 0; await playAll([crew], { until: async () => ++sea > 900 }); const left = await crew.locator('.tile[data-land="fog"]').count(); assert.equal(hiddenAtStart, 12); assert.ok(left < 12, 'somebody found something');
   const seen = await crew.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return [s.hexes.filter(h => h.terrain === 'fog').length, s.hexes.filter(h => h.number).length, document.querySelectorAll('.token').length]; }); assert.equal(left, seen[0]); assert.equal(seen[1], seen[2]); console.log('ok  sailed the fog:', 12 - left, 'tiles found');
+  }
 
+  if (part('online')) {
   // 2. three browsers, one room, expert map, expansion and fortune cards
   const pages = await Promise.all(['Ada', 'Bram', 'Cleo'].map(n => newPage(n)));
   for (const p of pages) await p.addInitScript(() => { window.WebSocket = class extends WebSocket { constructor(...a) { super(...a); window.__ws = this; } }; });
@@ -161,6 +169,15 @@ try {
   await champ[0][0].screenshot({ path: `${SHOTS}/online-victory.png` });
   assert.deepEqual((await (await fetch(URL_ + 'api/flock')).json()).flock.map(x => x.name), ['Dolly']);
   console.log('ok  online game finished, boards identical:', await pages[2].textContent('.victory h2'), JSON.stringify(await stats(pages)));
+  }
+
+  if (part('solo')) {
+  // 1. one screen, four peasants
+  const solo = await newPage('solo');
+  await toSetup(solo); await solo.click('text=One screen'); await solo.click('.numbers label:nth-child(3)'); await solo.click('text=Claim the island');
+  await playAll([solo]); await wait(300); await solo.screenshot({ path: `${SHOTS}/local-victory.png` });
+  await solo.fill('.sheepform input', 'Shaun'); await solo.click('text=Name her'); assert.match(await solo.textContent('.sheepform'), /Shaun joins/);
+  console.log('ok  pass-and-play game finished:', await solo.textContent('.victory h2'), JSON.stringify(await stats([solo])));
 
   // 3. leave a local game, resume it, then do it all again without a network
   await solo.click('.victory button:has-text("Play again")'); assert.deepEqual(await solo.evaluate(() => JSON.parse(localStorage.getItem('tpg.local')).state.flock), ['Shaun']); let k = 0; await playAll([solo], { until: async () => ++k > 60 });
@@ -169,5 +186,6 @@ try {
   await solo.click('text=Hear the proclamation'); await solo.click('text=SKIP'); await solo.click('text=PLAY'); await solo.click('text=Resume:');
   await solo.waitForSelector('.table'); assert.equal(await snap(), before); await solo.waitForTimeout(400); k = 0; await playAll([solo], { until: async () => ++k > 60 }); assert.notEqual(await snap(), before);
   console.log('ok  saved game resumed and played on, offline');
+  }
   assert.deepEqual(problems, []); console.log('ok  no browser errors');
 } catch (e) { console.error('FAILED', e, problems); process.exitCode = 1; } finally { await browser.close(); try { process.kill(-srv.pid, 'SIGTERM'); } catch { /* gone */ } }

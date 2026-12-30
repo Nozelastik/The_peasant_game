@@ -8,6 +8,8 @@ A browser board game for 2 to 6 players: online rooms with a join code, or pass 
 | Replace the artwork, sounds or animations | [docs/ARTWORK.md](docs/ARTWORK.md) |
 | Read or change the modes and house rules | [docs/RULES.md](docs/RULES.md) |
 
+A second game, A Sailor's Tale, adds ships, a pirate and islands to claim, for 3 or 4 players. All modes are described in [docs/RULES.md](docs/RULES.md).
+
 ## Run it on your computer
 
 Needs [Node.js](https://nodejs.org) 22 or newer.
@@ -23,6 +25,8 @@ This runs the website and the online rooms together. Open it in two browser wind
       config.js         costs, limits, terrain, decks, game modes
       fortune.js        the fortune cards: text, copies, effects
       rules.js          every rule, and what each player is allowed to see
+      sea.js            A Sailor's Tale: laying out its maps, questions about ships
+      scenarios.js      A Sailor's Tale: the printed maps
     public/js/effects.js    one animation per game event
     public/js/flavour.js    every joke, log line and the narration
     public/js/ui/       board, cards, dice, table, screens, sound
@@ -34,9 +38,9 @@ The server decides everything online. Browsers send intentions, the server check
 
 ## Tests
 
-    npm test               rules, plus 192 complete simulated games
+    npm test               rules, plus a few hundred complete simulated games
     npm run test:online    real rooms on Cloudflare's local runtime
-    npm run test:browser   full games played by clicking (first: npm i --no-save playwright)
+    npm run test:browser   full games played by clicking (first: npm i --no-save playwright). About ten minutes; PART=sea runs one part
     npm run simulate       game length and seat fairness
 
 ## Rule decisions the brief left open

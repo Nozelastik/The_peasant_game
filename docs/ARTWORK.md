@@ -17,6 +17,8 @@
 
 The number sits in the middle, so keep the centre calm. The board is tilted, so pictures appear 20% shorter.
 
+For A Sailor's Tale: `gold` and `gold-2` (the gold river), `fog` (the back of a tile nobody has seen yet). Open water uses `board/sea`.
+
 ## Cards: `public/assets/cards/` (300 × 420 px, or any 5:7)
 
 | File | |
@@ -37,6 +39,8 @@ The words on development cards are in `public/js/flavour.js`. To style one card,
 | `settlement` `city` `road` `robber` | One picture for everybody. Settlement is square, city 156 × 136, robber 90 × 130, road is a flat horizontal strip 160 × 34 |
 | `road-down` | A road pointing straight at you: its top and the cut end. Upright, 40 × 180 |
 | `knight` `knight2` `knight3` | Expansion: a knight of rank 1, 2 and 3, upright, 240 × 348 (the shape matters more than the size). The game lays him down when he sleeps, and adds the badge with his rank |
+| `ship` | A Sailor's Tale, about 6:5. The sails take the player's colour. Shown about 35 px wide |
+| `pirate` | A Sailor's Tale, no player colour. Shown about 50 px wide |
 | `settlement-red`, `city-blue`, `knight-green`, … | One per player colour: `red` `blue` `green` `orange`, and `white` `purple` for 5 or 6 players |
 
 An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted automatically. A `.png` cannot, so make all four colours or players will look alike.

@@ -91,6 +91,35 @@ Everything else is the same: costs, hand limit, extortion, suburbs, desert, amen
 
 Commodities, city improvements, metropolises, progress cards, city walls and the merchant.
 
+## A Sailor's Tale
+
+A game of its own for 3 or 4 players, after the French edition of Seafarers (2025). Official rules only: no house rules, no fortune cards, no King's Revenge. Its data is in `public/js/engine/scenarios.js`, its board questions in `sea.js`; the other games never run any of it.
+
+| Map | VP | Start | Extra VP | Peasant | Knight |
+|---|---|---|---|---|---|
+| The New World | 12 | Anywhere | +1 | (always shuffled) | Land, numbers and robber drawn at random; players place the 10 harbours in turn |
+| New Shores | 14 | Big island | +2 | As printed | Big island and small islands shuffled apart |
+| The Four Islands | 13 | One or two islands | +2 | As printed | Shuffled per island |
+| Into the Fog | 12 | Any land you can see | none | As printed, hidden tiles always shuffled | Shuffled per island |
+| Through the Desert | 14 | South of the desert | +2 | As printed | Shuffled per region, deserts stay |
+
+"Extra VP" goes to your first settlement on each island where you did not start, even if others got there first.
+
+- **Ships** cost 1 wood and 1 sheep, 15 each. They lie on edges that touch the sea and start from your building or your ship. A road and a ship only join at your own building.
+- **Moving:** once per turn, the last ship of an open line. Not one built this turn, not one next to the pirate.
+- **7 or Knight:** move the robber or the pirate. The pirate stays at sea, robs a player with a ship on his hex, and stops ships from being built, moved in or moved away there.
+- **Gold river:** 1 card of your choice per settlement, 2 per city.
+- **Fog:** a ship or road that reaches a corner of a hidden tile turns it over. Land gets a number and pays one card.
+- **Longest Road** counts roads and ships. The Road Building card gives two pieces, in any mix.
+
+Choices the rulebook leaves open, and what the game does:
+
+- The book says to rearrange a New World you do not like. The game keeps drawing until there are 3 to 5 islands, the largest has 9 to 16 tiles, and at most one is a single tile.
+- "Any" border hex for the pirate and "any" desert for the robber are drawn at random.
+- The book's white is our green, as in the base game.
+
+The book's scenarios 5 to 8 (The Forgotten Tribe, Cloth for Catan, The Pirate Islands, The Wonders of Catan) are not in the game yet.
+
 ## Fortune cards
 
 56 cards in `public/js/engine/fortune.js`. Used cards are shuffled back in when the pile runs out.
