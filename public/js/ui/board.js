@@ -82,7 +82,9 @@ export function createBoard(host, view) {
     const face = ([q, r]) => { const [m, n] = q[0] < r[0] ? [q, r] : [r, q]; return `<polygon points="${pts([m, n, [n[0], n[1] + T], [m[0], m[1] + T]])}" fill="${n[1] > m[1] + 2 ? '#8a6138' : n[1] < m[1] - 2 ? '#553820' : '#6d4a29'}" stroke="#1d1712" stroke-width="2.2" stroke-linejoin="round"/>`; };
     const post = ([x, y]) => { const l = leg(x, y); return l && { y, m: `<path d="M${x} ${y + 2 - UP}V${y + l}" stroke="#1d1712" stroke-width="${slim ? 6 : 7.2}" stroke-linecap="round"/><path d="M${x - 0.6} ${y + 2 - UP}V${y + l - 0.6}" stroke="#87603a" stroke-width="${slim ? 2.8 : 3.6}" stroke-linecap="round"/><path d="M${x + 1.3} ${y + 4 - UP}V${y + l - 1}" stroke="#4c321b" stroke-width="1.3"/>` }; };
     const line = ([p, q], c, w, o = 1) => `<path d="M${p[0]} ${p[1]}L${q[0]} ${q[1]}" stroke="${c}" stroke-width="${w}" opacity="${o}"/>`;
-    return { shade: `<polygon points="${pts(ground.map(([x, y]) => [x + 4, y + DROP]))}"/>`, rings: posts.filter(q => leg(...q) === DROP).map(([x, y]) => `<ellipse cx="${x}" cy="${y + DROP}" rx="8" ry="3.2"/>`).join(''), parts: [...posts.map(post).filter(Boolean), { y: Math.max(...ground.map(q => q[1])), top: true, m: `${sides.map(face).join('')}<polygon points="${pts(floor)}" fill="#b98f5b" stroke="#1d1712" stroke-width="2.4" stroke-linejoin="round"/>${paint ? `<polygon points="${pts(paint)}" fill="var(--c)"/><polygon points="${pts(paint)}" fill="none" stroke="var(--c-dark)" stroke-width="1.6"/>` : ''}${boards.map(b => line(b, paint ? 'var(--c-dark)' : '#1d1712', paint ? 2.2 : 1.5, paint ? 1 : 0.5)).join('')}${sides.map(m => line(m, '#ecca94', 1.5, 0.65)).join('')}` }] };
+    const lid = `<polygon points="${pts(floor)}" fill="#b98f5b" stroke="#1d1712" stroke-width="2.4" stroke-linejoin="round"/>${paint ? `<polygon points="${pts(paint)}" fill="var(--c)"/><polygon points="${pts(paint)}" fill="none" stroke="var(--c-dark)" stroke-width="1.6"/>` : ''}${boards.map(b => line(b, paint ? 'var(--c-dark)' : '#1d1712', paint ? 2.2 : 1.5, paint ? 1 : 0.5)).join('')}${sides.map(m => line(m, '#ecca94', 1.5, 0.65)).join('')}`;
+    // front and wide: the sides and the floor, a little larger than drawn, for joining walkways to it without a seam
+    return { front: sides.map(l => l.toSorted((m, n) => m[0] - n[0])).map(([[a, b], [c, d]]) => { const t = ((d - b) / (c - a)) * 2; return [[a - 2, b - t - 1.4], [c + 2, d + t - 1.4], [c + 2, d + t + T + 2], [a - 2, b - t + T + 2]]; }), shade: `<polygon points="${pts(ground.map(([x, y]) => [x + 4, y + DROP]))}"/>`, rings: posts.filter(q => leg(...q) === DROP).map(([x, y]) => `<ellipse cx="${x}" cy="${y + DROP}" rx="8" ry="3.2"/>`).join(''), parts: [...posts.map(post).filter(Boolean), { y: Math.max(...ground.map(q => q[1])), top: true, m: `${sides.map(face).join('')}${lid}`, lid }], wide: floor.map((q, i) => mix(floor[(i + 2) % 4], q, 1.1)) };
   }
   // A straight walkway between two points on the ground, `w` to each side.
   function walkway(p, q, w, painted, slim) {
@@ -218,14 +220,17 @@ export function createBoard(host, view) {
       const from = !afloat.has(`ship ${e}`) && moved.find(([, o]) => o === p), [x, y] = berth(+e), [fx, fy] = from ? berth(+from[0]) : []; ships.set(e, p);
       things.push({ key: `ship ${e}`, cls: 'ship', style: vars(colour(p)), ...shipAt(+e, colour(p)), enter: (els, old) => { if (old) return; if (from) glide(fx - x, fy - y, 900)(els); else els.forEach(drop); } });
     }
-    // the floor under a building lies on top of the walkways that begin there
+    // The floor under a building joins the walkways that begin there without a step: all lie at the same height, so where
+    // they meet you see the boards of the walkway, and not the side of the floor or the edge of the walkway.
     for (const [at, b] of Object.entries(v.buildings)) if (shore(at)) {
-      const t = deck(+at, b.type), mine = GEO.vertices[at].edges, near = things.filter(o => mine.some(e => o.key.endsWith(` ${e}`))).flatMap(o => o.parts.filter(q => q.m.startsWith('<polygon') && q.y < Y(GEO.vertices[at].y) + 45).map(q => q.y)), top = t.parts.at(-1); top.y = Math.max(top.y, ...near) + 0.1;
+      const t = deck(+at, b.type), mine = GEO.vertices[at].edges, near = things.filter(o => mine.some(e => o.key === `port ${e}` || o.key === `ship ${e}`)).flatMap(o => o.parts.filter(q => q.lid && q.y < Y(GEO.vertices[at].y) + 45).map(q => ({ ...q, style: o.style }))).sort((a, b) => a.y - b.y), top = t.parts.at(-1); top.y = Math.max(top.y, ...near.map(q => q.y)) + 0.1;
+      const join = (id, areas, what) => `<clipPath id="${id}${at}">${areas.map(l => `<polygon points="${pts(l)}"/>`).join('')}</clipPath><g clip-path="url(#${id}${at})">${near.map(q => `<g style="${q.style}">${q[what]}</g>`).join('')}</g>`;
+      if (near.length) t.parts.push({ y: top.y + 0.1, m: join('side', t.front, 'm') + join('floor', [t.wide], 'lid') });
       things.push({ key: `deck ${at}`, cls: 'deck', ...t, enter: (els, old) => { if (!old && !reduced()) for (const el of els) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 }); } });
     }
     if (sea) {
       const [x, y, k] = pirateAt(v.pirate), from = pirate !== null && pirate !== v.pirate && pirateAt(pirate); pirate = v.pirate;
-      things.push({ key: 'pirate', cls: 'robber', shade: `<ellipse cx="${x}" cy="${y + 20 * k}" rx="${44 * k}" ry="${13 * k}"/>`, parts: [{ y: y - 3, top: true, m: `<g transform="translate(${x} ${y}) scale(${k})">${pirateMarkup}</g>` }], enter: from && glide(from[0] - x, from[1] - y, 1000) });
+      things.push({ key: 'pirate', cls: 'robber', shade: `<ellipse cx="${x}" cy="${y + 20 * k}" rx="${44 * k}" ry="${13 * k}"/>`, parts: [{ y: y - 3, top: true, m: `<g transform="translate(${x} ${y}) scale(${k})">${pirateMarkup}</g>` }], enter: from ? glide(from[0] - x, from[1] - y, 1000) : undefined });
     }
     stage(things, quiet);
   }

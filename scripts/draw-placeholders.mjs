@@ -171,7 +171,7 @@ const wake = svg(150, 150, path('M16 126q12-6 22 0M112 132q12-6 24 0', 'none', '
 const boat = cut(150, 174, '0 -24 150 174', ''
   + path('M8 90Q38 77 78 77Q118 76 142 70Q132 96 92 104Q40 110 8 90Z', '#33200f', INK, 4) + path('M10 89Q40 79 78 79.5Q116 79 139 73', 'none', '#6b4726', 3.4)
   + path('M18 90Q46 82 78 82Q112 81 134 77Q116 90 80 94Q42 97 18 90Z', '#2a1a0d', 'none', 0) + path('M30 91Q56 86 80 85.6Q106 85 122 82', 'none', '#6b4726', 2.4)
-  + path(blob(105, 78, 9, 10, 10, 0.04), '#c9a867', INK, 3) + path('M100 70q5-6 10 0', 'none', INK, 2.4) + path('M27 82l12-5l12 4v11l-12 3l-12-3z', '#a9814c', INK, 2.8) + path('M27 82l12 4l12-5M39 86v9', 'none', INK, 2.2)
+  + path('M27 82l12-5l12 4v11l-12 3l-12-3z', '#a9814c', INK, 2.8) + path('M27 82l12 4l12-5M39 86v9', 'none', INK, 2.2)
   // the mast stands on the floor of the boat
   + `<ellipse cx="73" cy="92" rx="9" ry="3.4" fill="#120a05"/>` + path('M69.5 92V-15H76.5V92Z', '#6b4524', INK, 3) + path('M71.5 88V-12', 'none', '#a77a45', 1.8)
   // the sail is seen a little from the side: tall on the left, lower on the right

@@ -128,8 +128,17 @@ try {
 
   if (part('sea')) {
   // 1d. A Sailor's Tale: a whole New World, harbours first, and a while in the fog, where tiles turn over
-  const crew = await newPage('crew');
-  await toSetup(crew); await crew.click('text=One screen'); await crew.click('.choice:has-text("A Sailor\'s Tale")'); assert.equal(await crew.locator('.numbers label').count(), 2, '3 or 4 players'); assert.equal(await crew.locator('input[type=checkbox]:checked').count(), 6, 'five house rules, suburbs left off, and hidden hands'); await crew.click('.choice:has-text("With fortune cards")'); await crew.click('.choice:has-text("Doubles") >> nth=0'); assert.ok(await crew.isChecked('.choice:has-text("Without") input'), 'no doubles, no fortune cards'); await crew.click('.choice:has-text("With fortune cards")'); assert.ok(await crew.isChecked('.choice:has-text("Doubles") input')); assert.equal(await crew.locator('.choice:has-text("Peasant")').count(), 0, 'the New World is always shuffled');
+  const crew = await newPage('crew'); await toSetup(crew);
+  // a harbour on the pirate's own hex: he moves aside
+  const beside = await crew.evaluate(async () => {
+    const R = await import('/js/engine/rules.js'), { createBoard } = await import('/js/ui/board.js'), { portSpots } = await import('/js/engine/sea.js'), { geoOf } = await import('/js/engine/geometry.js'); let n = 0;
+    while (n < 3) {
+      let s = R.createGame({ mode: 'knight', options: { sea: 'world' }, players: ['red', 'blue', 'orange'].map(colour => ({ name: colour, colour })) }); const at = portSpots(s).find(e => geoOf(s).edges[e].hexes.includes(s.pirate)); if (at === undefined) continue;
+      const host = document.body.appendChild(document.createElement('div')), board = createBoard(host, R.viewFor(s, 0)); board.render(R.viewFor(s, 0), true); board.render(R.viewFor(R.apply(s, s.turn, { type: 'placePort', at }).state, 0)); host.remove(); n++;
+    }
+    return n;
+  }); assert.equal(beside, 3);
+  await crew.click('text=One screen'); await crew.click('.choice:has-text("A Sailor\'s Tale")'); assert.equal(await crew.locator('.numbers label').count(), 2, '3 or 4 players'); assert.equal(await crew.locator('input[type=checkbox]:checked').count(), 6, 'five house rules, suburbs left off, and hidden hands'); await crew.click('.choice:has-text("With fortune cards")'); await crew.click('.choice:has-text("Doubles") >> nth=0'); assert.ok(await crew.isChecked('.choice:has-text("Without") input'), 'no doubles, no fortune cards'); await crew.click('.choice:has-text("With fortune cards")'); assert.ok(await crew.isChecked('.choice:has-text("Doubles") input')); assert.equal(await crew.locator('.choice:has-text("Peasant")').count(), 0, 'the New World is always shuffled');
   await crew.click('.numbers label:nth-child(1)'); await crew.click('text=Claim the island'); assert.match(await crew.textContent('.ribbon'), /place this harbour/);
   await playAll([crew]); await wait(300); await crew.screenshot({ path: `${SHOTS}/sea-victory.png` });
   const voyage = await crew.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return { sea: s.options.sea, fortune: s.options.fortune, rules: Object.values(s.options.house).filter(Boolean).length, ports: s.ports.length, ships: Object.keys(s.ships).length, drawn: document.querySelectorAll('.board .ship').length, tokens: s.players.map(p => p.tokens), turns: s.turnNo }; });
