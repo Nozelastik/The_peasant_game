@@ -2,9 +2,10 @@
 
 **Drop a file in `public/assets/`, with the name below. That is all.** Your file beats the placeholder. No code to edit.
 
-- Accepted: `.png` `.webp` `.jpg` `.svg` (sounds: `.mp3` `.ogg` `.wav`). Use the name exactly, capitals included.
+- Accepted: `.png` `.webp` `.jpg` `.svg` (sounds: `.mp3` `.ogg` `.wav`). Use the name exactly; capitals do not matter.
 - Leave `public/assets/placeholder/` alone. Delete your file and the placeholder comes back.
-- The list is refreshed by `npm start` and on every deploy. If the game is already running, run `npm run assets` and reload.
+- The list is refreshed by `npm start` and on every deploy. If the game is already running, run `npm run assets` and reload. It also names every file it cannot use.
+- The drawings still to be made, in French and with the text of each card: [DESSINS.md](DESSINS.md).
 - Keep pictures under about 500 KB each so the game loads quickly.
 
 ## Terrain: `public/assets/tiles/`
