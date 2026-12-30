@@ -1,6 +1,10 @@
 # Modes and rules
 
-**Peasant** is the beginner game: the first-game setup of the 2025 French rulebook. Land, numbers, harbours, two settlements and two roads per colour are fixed, and the starred settlement pays the starting resources. Colours are drawn at random every game, and so is who begins. Green takes the rulebook's white positions, so with three players green sits out; with two, two of the other three colours are drawn. There is no placement phase and no road amendment.
+**Peasant** is the beginner game: the first-game setup of the 2025 French rulebook. Land, harbours, two settlements and two roads per colour are fixed, and the starred settlement pays the starting resources. Colours are drawn at random every game, and so is who begins. There is no placement phase and no road amendment.
+
+Two things differ from the rulebook, to make the colours more even:
+- **Two pairs of numbers have changed places:** the 8 and the 11 at the top, the 6 and the 9 at the bottom left.
+- **Red sits out** with two or three players. The rulebook leaves out white, which is our green.
 
 **Knight** is the expert game: land, numbers and harbours are shuffled (a 6 and an 8 are never neighbours) and players place their own pieces.
 
@@ -27,30 +31,54 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 
 ## The King's Revenge
 
-A light Cities & Knights: only the knights and the attack. Its numbers are in `REVENGE` in `public/js/engine/config.js`, its words in `RAID` in `public/js/flavour.js`.
+The knights and the attack of Cities & Knights, by its official rules except where noted. The numbers are in `REVENGE` in `public/js/engine/config.js`, the words in `RAID` in `public/js/flavour.js`.
+
+### The attack
 
 1. **The fleet.** Every throw includes a third die with a ship on 3 of its 6 sides. A ship moves the fleet one step. After 7 it lands, before any hex pays. The ship is ignored on the first 7 of the game, which does not count.
-2. **Attack against defence.** The attack is the number of cities on the island. The defence is the strength of every knight who is awake. A tie is a win for the island.
+2. **Attack against defence.** The attack is the number of cities on the island. The defence is the ranks of all awake knights added up. A tie is a win for the island.
 3. **The island holds.** The strongest defender gets a medal, 1 VP. If several are equal, each takes a development card instead.
-4. **The island falls.** Whoever defended least loses a city of their choice: it becomes a settlement again. Equals fall together. Players without a city are skipped. If your five settlements are already out, the fallen city becomes a sixth, and you cannot build another until you are below five.
+4. **The island falls.** Whoever defended least loses a city of their choice: it becomes a settlement again. Equals lose together. Players without a city are skipped. If your five settlements are already out, the fallen city becomes a sixth, and you cannot build another until you are below five.
 5. **Afterwards** every knight falls asleep and the fleet starts over.
+6. **The robber waits.** Until the fleet has landed once, nobody can move the robber: no 7, no card, no knight. A 7 still halves hands of more than 7 cards. Set `robberWaits` to false to play without this.
 
-Knights cost 1 sheep and 1 ore, and stand on a free corner touching your road. The same price trains one from strength 1 to 2. Each player has 4. A knight sleeps, and counts for nothing, until he is fed 1 wheat. An awake knight next to the robber can chase him: you move the robber and steal, and the knight goes back to sleep. Not on the turn he was fed, and once per turn.
+### Knights
+
+| | |
+|---|---|
+| Recruit | 1 sheep and 1 ore. Any free corner one of your roads reaches. The distance rule does not apply. He starts asleep, at rank 1 |
+| Train | 1 sheep and 1 ore for one rank more, awake or asleep, once per knight per turn. He may be trained on the turn he was recruited. His rank is his strength |
+| How many | Two of each rank per player, so a full rank has to make room first |
+| Rank 3 | Only while you own two cities. The official rule asks for a Fortress, which is bought with commodities |
+| Feed | 1 wheat, whatever his rank. He wakes up and counts for the defence at once |
+| Act | One action per knight, after rolling, if he was fed on an earlier turn. It puts him to sleep. He can be fed again right away, but not act again that turn |
+
+The three actions:
+
+- **Move** along your own roads to a free corner, past your own pieces but never past anybody else's.
+- **Push away** an opponent's knight of a lower rank at the end of such a walk. The owner moves him to a free corner along their own roads. He stays as awake as he was. With one free corner he goes there by himself, with none he leaves the board and can be recruited again.
+- **Chase the robber** if he stands next to him: you move the robber and steal, and nobody discards. Several knights may each do so in one turn.
+
+What a knight blocks, awake or asleep:
+
+- Opponents cannot build a road onward from his corner. They still can from the other end, and roads already there stay.
+- He cuts the Longest Road of anyone whose roads pass his corner. To get between two of their roads, one of yours must lead there.
+- Nobody can settle on his corner. That includes you: move him first.
 
 ### What changes from the base game
 
 | | Base | Expansion | Why |
 |---|---|---|---|
 | Points to win | 12 | 13 | You start one point higher, so there are still 10 to earn |
-| Start | 2 settlements | 1 settlement, 1 city | Otherwise the first attack finds nothing to take. Knight mode: your second placement is the city. Peasant mode: fixed per colour, chosen to keep the colours as even as they were |
+| Start | 2 settlements | 1 settlement, 1 city | Otherwise the first attack finds nothing to take. Knight mode: your second placement is the city. Peasant mode: fixed per colour, the most even combination |
 | Largest Army | 2 VP | None | It rewarded Knight cards, which no longer build an army. Medals take its place |
-| Knight card | Moves the robber | A free knight, already fed, or free training | Moving the robber is now what knights on the board do |
+| Knight card | Moves the robber | A free knight, already fed, or one free lesson | Moving the robber is now what knights on the board do |
 
 Everything else is the same: costs, hand limit, extortion, suburbs, desert, amendment, doubles.
 
 ### Left out of Cities & Knights
 
-Commodities, city improvements, metropolises, progress cards, city walls, the merchant, and knights that move, block roads or push each other away.
+Commodities, city improvements, metropolises, progress cards, city walls and the merchant.
 
 ## Fortune cards
 

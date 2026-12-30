@@ -40,12 +40,12 @@ async function table(n, mode = 'knight', options) {
 }
 async function begin(cs) { cs.forEach(c => c.send({ type: 'ready', ready: true })); await until(() => cs[0].room.players.every(p => p.ready), 'ready'); cs[0].send({ type: 'start' }); await until(() => cs.every(c => c.view), 'start'); return cs.sort((a, b) => a.view.me - b.view.me); }
 // a client only has its own view, so let the bot think with that
-const think = (c, rng) => { const v = c.view, s = { ...v, deck: Array(v.deckCount).fill(0) }; return botAction(s, v.me, rng); };
-async function play(cs, rng, stop) {
+const think = (c, rng, style) => { const v = c.view, s = { ...v, deck: Array(v.deckCount).fill(0) }; return botAction(s, v.me, rng, style); };
+async function play(cs, rng, stop, style) {
   for (let n = 0; n < 6000; n++) {
     const v = cs[0].view; if (v.phase === 'over' || stop?.(v)) return;
     const who = v.extort ? v.extort.to : mustAct(v)[0], c = cs[who], seq = v.seq, errs = c.errors.length;
-    c.act(think(c, rng));
+    c.act(think(c, rng, style));
     await until(() => cs.every(x => x.view.seq > seq) || c.errors.length > errs, 'step ' + v.phase);
     assert.equal(c.errors.length, errs, c.errors.at(-1));
   }
@@ -84,11 +84,11 @@ test('a full 4-player online game: everyone in sync, cheating refused, nothing l
   cs.forEach(c => c.close());
 });
 test('the expansion online: options reach everybody, several players lose a city at once, cards stay secret', async () => {
-  const cs = await begin(await table(3, 'knight', { raid: true, fortune: false, junk: 1 })), rng = seeded(12); let landings = 0, together = 0;
+  const cs = await begin(await table(3, 'knight', { raid: true, fortune: false, junk: 1 })), rng = seeded(12); let landings = 0, together = 0, fled = 0;
   assert.deepEqual(cs[1].room.options, { raid: true, fortune: false }); assert.deepEqual(cs[2].view.options, { raid: true, fortune: false });
-  await play(cs, rng, v => { if (v.phase === 'raid' && Object.keys(v.fallen).length > 1) together++; landings = Math.max(landings, v.raid.landings); return false; });
+  await play(cs, rng, v => { if (v.phase === 'raid' && Object.keys(v.fallen).length > 1) together++; if (v.phase === 'flee') fled++; landings = Math.max(landings, v.raid.landings); return false; }, 'brawler');
   assert.ok(landings > 1); assert.equal(cs[0].view.phase, 'over'); assert.ok(cs[0].view.players[cs[0].view.winner].points >= 13); assert.ok(!cs[0].events.some(e => e.t === 'fortune'));
-  cs.forEach((c, i) => c.events.forEach(e => { if (e.t === 'raidCard' && e.p !== i) assert.equal(e.card, null); })); assert.ok(cs[0].events.some(e => e.t === 'raid')); cs.forEach(c => c.close());
+  cs.forEach((c, i) => c.events.forEach(e => { if (e.t === 'raidCard' && e.p !== i) assert.equal(e.card, null); })); assert.ok(cs[0].events.some(e => e.t === 'raid')); assert.ok(cs[2].events.some(e => e.t === 'knightMoved')); console.log(`${landings} landings, ${together} with several losers, ${fled} knights sent looking for a corner`); cs.forEach(c => c.close());
 });
 test('rooms are capped at four, beginner setup draws colours', async () => { const cs = await begin(await table(4, 'peasant')); assert.deepEqual(cs[0].room.players.map(p => p.colour), cs[0].view.players.map(p => p.colour)); assert.equal(cs[0].room.max, 4); assert.equal((await post('/api/rooms', { name: 'x', max: 6 })).error, undefined); await play(cs, seeded(6), v => v.turnNo > 8); assert.equal(cs[3].view.players.length, 4); cs.forEach(c => c.close()); });
 test('disconnect, reconnect with the same hand, survive a server restart, reclaim by name', async () => {

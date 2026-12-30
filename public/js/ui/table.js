@@ -99,7 +99,7 @@ export function mountTable(app, game, { exit }) {
     if (view.phase === 'over') setTimeout(() => !dead && victory(), rushed || u.first ? 0 : 900);
   }
   function handover(v) {
-    const p = v.players[v.me], why = v.phase === 'discard' ? `Too many cards: ${v.discards[v.me]} must go.` : v.phase === 'raid' ? RAID.choose : 'No peeking, the rest of you.';
+    const p = v.players[v.me], why = v.phase === 'discard' ? `Too many cards: ${v.discards[v.me]} must go.` : v.phase === 'raid' ? RAID.choose : v.phase === 'flee' ? RAID.flee : 'No peeking, the rest of you.';
     return new Promise(done => popup({ title: `Pass the screen to ${p.name}`, locked: true, kind: 'handover', body: [h('img.face', { src: url(`players/${p.colour}`), alt: '' }), h('p', why)], actions: [{ label: `I am ${p.name}`, primary: true }], onclose: done }));
   }
   function act(action, as) { if (waiting) return; waiting = game.kind === 'online'; game.act(action, as); if (view) renderControls(); }
@@ -152,7 +152,7 @@ export function mountTable(app, game, { exit }) {
       : !sum && one.length > 1 ? `Nobody lifted a finger. ${names(one)} each lose a city.` : one.length ? `${names(one)} did the least. ${one.length > 1 ? 'Each loses' : 'That costs'} a city.` : RAID.nothing;
     return [h('div.clash', h('img', { src: url('raid/ship'), alt: '' }), h('strong', String(e.force)), h('span', 'against'), h('strong', String(sum)), shields(e.each)), h('p', line), h('p.small', RAID.tired)];
   }
-  const acting = () => (view.phase === 'over' ? [] : view.phase === 'raid' ? Object.keys(view.fallen).map(Number) : view.phase === 'discard' ? Object.keys(view.discards).map(Number) : [view.turn]);
+  const acting = () => (view.phase === 'over' ? [] : view.phase === 'raid' ? Object.keys(view.fallen).map(Number) : view.phase === 'flee' ? [view.flee.p] : view.phase === 'discard' ? Object.keys(view.discards).map(Number) : [view.turn]);
 
   function renderMine(prev) {
     const p = view.players[view.me], old = prev?.players[view.me];
@@ -162,7 +162,7 @@ export function mountTable(app, game, { exit }) {
     });
     if (p.res.sheep && view.mySheep.length) stacks[RESOURCES.filter(r => p.res[r]).indexOf('sheep')].title += ': ' + view.mySheep.join(', ');
     const devs = [...p.dev].map((d, i, all) => {
-      const ok = R.canPlayDev(view, d) && view.turn === view.me, fresh = old && i >= old.dev.length && all.length > old.dev.length;
+      const ok = R.canPlayDev(view, d) && view.turn === view.me && (d.type !== 'roadBuilding' || R.legalRoads(view, view.me).length > 0) && (d.type !== 'knight' || !raids || R.legalKnights(view, view.me).length > 0), fresh = old && i >= old.dev.length && all.length > old.dev.length;
       return h('button.slot.devcard' + (fresh ? '.arriving' : '') + (ok ? '.ready' : ''), { type: 'button', style: { '--i': i }, onclick: () => showDev(d), 'aria-label': `${DEV[d.type].name}. ${ok ? 'Can be played now.' : ''}` }, card(d.type));
     });
     for (const k of p.kept) {
@@ -199,10 +199,11 @@ export function mountTable(app, game, { exit }) {
     if (what === 'trade') return p.resCount ? null : 'You have nothing to trade.';
     if (what === 'dev') { if (!view.deckCount) return 'The card pile is empty.'; }
     else if (what === 'wake') { if (!R.sleepers(view, view.me).length) return R.knightsOf(view, view.me).length ? 'All your knights are awake.' : 'You have no knights yet.'; }
-    else if (what === 'knight') { if (!R.legalKnights(view, view.me).length) return p.left.knight ? 'A knight needs a free corner at the end of one of your roads.' : 'All your knights are out there, and fully trained.'; }
+    else if (what === 'knight') { if (!R.legalKnights(view, view.me).length) return R.ranksLeft(view, view.me)[0] ? 'A knight needs a free corner that your roads reach.' : `Your ${rules.ranks[0]} knights of rank 1 are out there already, and nobody can be trained right now.`; }
     else if (!(p.left[what] > 0)) return `You have no ${what === 'city' ? 'cities' : what + 's'} left.`;
     const short = RESOURCES.filter(r => p.res[r] < (COSTS[what][r] || 0)).map(r => `${COSTS[what][r] - p.res[r]} ${RES_NAME[r]}`);
     if (short.length) return `You still need ${short.join(', ')}.`;
+    if (raids && what === 'settlement' && !R.legalSettlements(view, view.me).length && R.legalSettlements({ ...view, knights: {} }, view.me).length) return 'A knight is standing where you could settle. He has to go first.';
     if (what !== 'dev' && !R.legalSpots(view, view.me, what).length) return what === 'city' ? 'You have no settlement to upgrade.' : `There is nowhere to put a ${what}.`;
     return null;
   };
@@ -221,7 +222,7 @@ export function mountTable(app, game, { exit }) {
       canCounter ? h('button.act', { type: 'button', onclick: tradePopup }, h('span', `Offer ${name(view.turn)} a trade`)) : btn('Trade', 'trade', tradePopup),
       h('button.act.end' + (why('end') || locked ? '.dim' : ''), { type: 'button', 'aria-disabled': why('end') ? 'true' : 'false', onclick: () => { const no = why('end'); if (no) return complain(no); if (!busy && !waiting) act({ type: 'endTurn' }); } }, h('span', 'End turn')));
     const [msg, extra] = hint();
-    const who = view.phase === 'discard' || view.phase === 'raid' ? view.me : view.turn;
+    const who = view.phase === 'discard' || view.phase === 'raid' ? view.me : view.phase === 'flee' ? view.flee.p : view.turn;
     el.ribbon.style.setProperty('--c', view.phase === 'over' ? '#6d1f1b' : paint(view.players[who].colour)['--c']);
     el.ribbon.classList.toggle('mineturn', myTurn());
     fill(el.ribbon, h('i.flag'), h('span', msg), extra);
@@ -235,8 +236,9 @@ export function mountTable(app, game, { exit }) {
     if (view.phase === 'over') return [`${view.players[view.winner].name} has won.`, h('button.link', { type: 'button', onclick: victory }, 'Show the result')];
     if (view.phase === 'discard') { const n = view.discards[view.me]; return n ? [`Discard ${n} card${n > 1 ? 's' : ''}.`] : [`Waiting for ${Object.keys(view.discards).map(i => view.players[i].name).join(' and ')} to discard.`]; }
     if (view.phase === 'raid') return view.fallen[view.me] ? [game.kind === 'local' ? `${view.players[view.me].name}, y${RAID.choose.slice(1)}` : RAID.choose] : [`Waiting for ${Object.keys(view.fallen).map(i => view.players[i].name).join(' and ')} to give up a city.`];
+    if (view.phase === 'flee') return view.flee.p === view.me ? [local ? `${view.players[view.me].name}, y${RAID.flee.slice(1)}` : RAID.flee] : [`Waiting for ${name(view.flee.p)} to find his knight another corner.`];
     if (!me) return [{ setupSettlement: `${who} is choosing where to settle.`, setupRoad: `${who} is laying a first road.`, roll: view.dice ? `${who} rolls again.` : `${who} is about to roll.`, robber: `${who} is moving the robber.`, steal: `${who} is choosing a card to steal.`, desertGift: `${who} is searching the desert.`, amend: `${who} may move a road.`, freeRoads: `${who} is building free roads.`, pick: `${who} is choosing resources.`, loseRoad: `${who} is losing a road.`, loseTown: `${who} is counting the dead.`, choice: `${who} is thinking about it.`, promote: `${who} is promoting settlements.`, freeKnight: `${who} is placing a knight.` }[view.phase] || `${who} is scheming.`];
-    if (mode && !mode.forced) return [mode.what === 'city' ? 'Choose a settlement to upgrade.' : mode.what === 'wake' ? 'Choose a knight to feed.' : mode.what === 'knight' ? R.legalKnights(view, view.me).some(v => view.knights[v]) ? 'Choose a corner for a new knight, or a knight to train.' : 'Choose a corner for your knight.' : `Choose where to build a ${mode.what}.`, cancelBtn];
+    if (mode && !mode.forced) return [mode.what === 'city' ? 'Choose a settlement to upgrade.' : mode.what === 'wake' ? 'Choose a knight to feed.' : mode.what === 'move' ? mode.ids.some(v => view.knights[v]) ? 'Choose a corner, or a knight to push away.' : 'Choose a corner for your knight.' : mode.what === 'knight' ? R.legalKnights(view, view.me).some(v => view.knights[v]) ? 'Choose a corner for a new knight, or a knight to train.' : 'Choose a corner for your knight.' : `Choose where to build a ${mode.what}.`, cancelBtn];
     const second = view.setupStep >= view.players.length;
     return {
       setupSettlement: [cap(`${you}place your ${second ? (rules.startCity ? 'city' : 'second settlement') + '. It pays out at once' : 'first settlement'}.`)], freeKnight: [cap(`${you}place your free knight${R.legalKnights(view, view.me).some(v => view.knights[v]) ? ', or train one' : ''}.`)], setupRoad: [cap(`${you}lay a road beside it.`)], roll: [cap(`${you}roll ${view.dice ? 'again' : 'the dice'}.`)],
@@ -244,13 +246,14 @@ export function mountTable(app, game, { exit }) {
       desertGift: [cap(`${you}take a resource from the desert.`)], pick: [cap(`${you}take ${view.picks} resources.`)], choice: [cap(`${you}yes or no?`)],
       loseRoad: [cap(`${you}choose the road you lose.`)], loseTown: [cap(`${you}choose what the plague takes.`)], promote: [cap(`${you}choose ${view.promotes > 1 ? 'two settlements' : 'one more settlement'} to promote.`)],
       robber: [cap(`${you}move the robber.`), R.extortTargets(view).length > 0 && h('button.link', { type: 'button', onclick: extortPopup }, 'Extort someone first')], steal: [cap(`${you}pick a card to steal.`)],
-      freeRoads: [`Place a free road (${view.freeRoads} left).`, h('button.link', { type: 'button', onclick: () => act({ type: 'finishRoads' }) }, 'Stop building')], main: [cap(`${you}build, trade or end your turn.`), R.chasers(view, view.me).length > 0 && h('button.link', { type: 'button', onclick: () => chasePopup(R.chasers(view, view.me)[0]) }, 'Chase the robber away')],
+      freeRoads: [`Place a free road (${view.freeRoads} left).`, h('button.link', { type: 'button', onclick: () => act({ type: 'finishRoads' }) }, 'Stop building')], main: [cap(`${you}build, trade${raids && R.knightsOf(view, view.me).some(v => R.canAct(view, view.me, v)) ? ', use a knight' : ''} or end your turn.`), R.chasers(view, view.me).length > 0 && h('button.link', { type: 'button', onclick: () => chasePopup(R.chasers(view, view.me)[0]) }, 'Chase the robber away')],
     }[view.phase];
   }
 
   /* ---------- placing things ---------- */
   function forced() {
     if (view.phase === 'raid') return view.fallen[view.me] ? { forced: true, what: 'city', fall: true, ids: R.fallSpots(view, view.me) } : null;
+    if (view.phase === 'flee') return view.flee.p === view.me ? { forced: true, what: 'move', flee: true, rank: view.flee.knight.level, ids: R.fleeSpots(view) } : null;
     if (!myTurn()) return null;
     const spots = (what, kind = what) => ({ forced: true, what, ids: kind === 'hex' ? R.robberSpots(view) : R.legalSpots(view, view.me, what) });
     return { setupSettlement: () => ({ ...spots('settlement'), look: rules.startCity && view.setupStep >= view.players.length ? 'city' : 'settlement' }), freeKnight: () => spots('knight'), setupRoad: () => spots('road'), freeRoads: () => spots('road'), robber: () => spots('hex', 'hex'),
@@ -270,7 +273,7 @@ export function mountTable(app, game, { exit }) {
       if (mode.amend && mode.from === undefined) { mode = { ...mode, from: id, ids: R.amendSpots(view, view.me, id) }; picked = null; return renderControls(); }
       picked = id; show();
     }, colour);
-    const show = () => { board.ghost(picked === null ? null : mode.lose || mode.fall || mode.what === 'wake' ? 'none' : mode.look || mode.what, picked, mode?.what === 'hex' ? null : colour); renderConfirm(); };
+    const show = () => { board.ghost(picked === null ? null : mode.lose || mode.fall || mode.what === 'wake' ? 'none' : mode.look || mode.what, picked, mode?.what === 'hex' ? null : colour, mode?.rank || (view.knights?.[picked]?.level || 0) + 1); renderConfirm(); };
     if (!live) picked = null;
     show();
   }
@@ -278,10 +281,14 @@ export function mountTable(app, game, { exit }) {
     el.confirm.hidden = picked === null;
     if (picked === null) return;
     const what = mode.what, id = picked, free = mode.forced;
-    let text = `Build a ${what} here?`, extra = !free && miniCards(COSTS[what]), yes = 'Build', action = { type: 'build', what, at: id };
+    let text = `Build a ${what} here?`, extra = !free && COSTS[what] && miniCards(COSTS[what]), yes = 'Build', action = { type: 'build', what, at: id };
     if (what === 'city') text = 'Turn this into a city?';
-    if (what === 'knight') { const pupil = !!view.knights[id]; text = pupil ? `Train this knight? He will count for 2.${free ? ' He wakes up too.' : ''}` : free ? 'Place your knight here, wide awake?' : 'Recruit a knight here? He sleeps until you feed him.'; yes = pupil ? 'Train him' : 'Recruit him'; }
+    if (what === 'knight') { const pupil = !!view.knights[id]; text = pupil ? `Train this knight to rank ${view.knights[id].level + 1}?${free ? ' He wakes up too.' : ''}` : free ? 'Place your knight here, wide awake?' : 'Recruit a knight here? He sleeps until you feed him.'; yes = pupil ? 'Train him' : 'Recruit him'; }
     if (what === 'wake') { text = `Feed this knight? He will defend with ${view.knights[id].level}.`; yes = 'Feed him'; action = { type: 'wake', at: id }; }
+    if (what === 'move') {
+      const other = view.knights[id]; text = mode.flee ? 'Send your knight here?' : other ? `Push ${name(other.p)}'s knight away?` : 'Move your knight here?'; yes = other ? 'Push him' : mode.flee ? 'Send him' : 'Move him';
+      action = mode.flee ? { type: 'fleeTo', at: id } : { type: 'moveKnight', from: mode.walker, to: id }; extra = !mode.flee && h('span.small', 'He falls asleep afterwards.');
+    }
     if (mode.fall) { text = 'Let this city fall?'; yes = 'So be it'; action = { type: 'loseCity', at: id }; }
     if (view.phase === 'setupSettlement') { action = { type: 'placeSettlement', at: id }; text = mode.look === 'city' ? 'Found your city here?' : 'Settle here?'; yes = 'Settle'; }
     if (view.phase === 'setupRoad') { action = { type: 'placeRoad', at: id }; text = 'Lay a road here?'; }
@@ -394,13 +401,17 @@ export function mountTable(app, game, { exit }) {
   function knightPopup(v) {
     if (!view || busy || (mode && !mode.forced)) return;
     const k = view.knights[v], mine = k?.p === view.me, me = view.players[view.me]; if (!k) return;
-    const state = `Strength ${k.level}, ${k.awake ? 'awake' : 'asleep'}`;
+    const state = `Rank ${k.level}, ${k.awake ? 'awake' : 'asleep'}`;
     if (!mine || !myTurn() || view.phase !== 'main') return toast(`${view.players[k.p].name}'s knight. ${state}.`, { toast: 1, ms: 2200 });
     const row = (label, no, cost, fn) => h('button.act' + (no ? '.dim' : ''), { type: 'button', 'aria-disabled': no ? 'true' : 'false', title: no || '', onclick: () => { if (no) return complain(no); closePopup(); fn(); } }, h('span', label), cost && miniCards(cost));
-    const poor = c => (R.canPay(me.res, c) ? null : 'You cannot afford that.'), hunts = R.chasers(view, view.me).includes(v);
-    popup({ title: 'Your knight', kind: 'knightpop', key: turnKey(), body: [h('p', `${state}. ${k.awake ? 'He will defend the island.' : 'He counts for nothing until he has eaten.'}`),
-      h('div.menulist', row('Feed him', k.awake ? 'He has eaten.' : poor(COSTS.wake), COSTS.wake, () => act({ type: 'wake', at: v })), row('Train him to strength 2', k.level > 1 ? 'He knows everything he will ever know.' : poor(COSTS.knight), COSTS.knight, () => act({ type: 'build', what: 'knight', at: v })),
-        row('Chase the robber away', hunts ? null : view.chased ? 'One chase per turn is enough.' : 'He must be awake since an earlier turn, and stand right next to the robber.', null, () => act({ type: 'chase', at: v })))], actions: [{ label: 'Leave him be' }] });
+    const poor = c => (R.canPay(me.res, c) ? null : 'You cannot afford that.'), moves = R.knightMoves(view, view.me, v), hunts = R.chasers(view, view.me).includes(v);
+    const tired = R.canAct(view, view.me, v) ? null : k.awake ? 'You fed him this turn. He can act on your next one.' : 'He is asleep. Feed him now, and he can act on your next turn.';
+    popup({ title: 'Your knight', kind: 'knightpop', key: turnKey(), body: [h('p', `${state}. ${k.awake ? `He defends the island with ${k.level}.` : 'He counts for nothing until he has eaten.'}`),
+      h('div.menulist', row('Feed him', k.awake ? 'He has eaten.' : poor(COSTS.wake), COSTS.wake, () => act({ type: 'wake', at: v })),
+        k.level < rules.ranks.length && row(`Train him to rank ${k.level + 1}`, R.whyNotTrain(view, view.me, v) || poor(COSTS.knight), COSTS.knight, () => act({ type: 'build', what: 'knight', at: v })),
+        row(moves.some(x => view.knights[x]) ? 'Move him, or push someone away' : 'Move him', tired || (moves.length ? null : 'Every corner he can reach along your roads is taken.'), null, () => { mode = { what: 'move', walker: v, rank: k.level, ids: moves }; picked = null; renderControls(); }),
+        row('Chase the robber away', tired || (hunts ? null : R.robberWaits(view) ? RAID.waits : 'He must stand right next to the robber.'), null, () => act({ type: 'chase', at: v }))),
+      h('p.small', 'Moving, pushing and chasing each put him to sleep.')], actions: [{ label: 'Leave him be' }] });
   }
   function chasePopup(v) {
     popup({ title: 'Chase the robber away?', key: turnKey(), body: h('p', 'You move him, as with a 7, and nobody discards. Your knight will be tired afterwards and must be fed again before he can defend.'), actions: [{ label: 'After him', primary: true, onclick: () => act({ type: 'chase', at: v }) }, { label: 'Let him sleep in peace' }] });
@@ -508,7 +519,7 @@ export function mountTable(app, game, { exit }) {
     const line = (n, c) => h('li', h('b', n), miniCards(c));
     const own = ['A double is rolled again. The third double in one turn pays nothing and costs everyone half their cards.', 'The first 7 of the game does not count: roll again.', view.players.length === 4 && 'With four players, 2 and 12 are the same number.', !rules.start && 'After placement, everyone may move one road, or leave them be.', 'Before moving the robber, you may extort: one card, and he stays off that player\'s land. After that you cannot use the desert.', 'Send the robber to the desert and you take any one resource instead of stealing.', 'You may settle right next to your own cities, unless two of your cities already touch.', rules.house.fortune && 'Any double also makes you draw a fortune card, before you roll again. Not on the third double. Three kinds stay in your hand until you use them.', 'The winner names a sheep.'].filter(Boolean);
     popup({ title: 'How to play', kind: 'help', body: [h('p', `Be the first to ${rules.victoryPoints} VP. A settlement is 1, a city 2, Longest Road ${raids ? '2, a medal 1' : 'and Largest Army 2 each'}, and some cards hide 1.`),
-      raids && [h('h3', RAID.name), h('ul.rules', RAID.rules(rules).map(x => h('li', x)))],
+      raids && [h('h3', RAID.name), h('ul.rules', RAID.rules(rules).map(x => (Array.isArray(x) ? h('ul.rules', x.map(y => h('li', y))) : h('li', x))))],
       h('p', 'Roll. Every hex with that number pays the settlements (1) and cities (2) on its corners. Then build and trade as you like.'), h('ul.costs', line('Road', COSTS.road), line('Settlement', COSTS.settlement), line('City', COSTS.city), line('Development card', COSTS.dev), raids && line('Recruit a knight, or train one', COSTS.knight), raids && line('Feed a knight', COSTS.wake)),
       h('p', 'Settlements must be at least two edges apart and touch your own road. On a 7, anyone holding more than 7 cards discards half, and the robber moves: he blocks his hex and steals a card.'),
       h('p', 'The bank swaps 4 alike for 1. A building on a harbour gets you 3 for 1, or 2 for 1 of the resource named there.'), h('h3', 'House rules'), h('ul.rules', own.map(x => h('li', x))), h('p', 'Drag to move the map, scroll or pinch to zoom.')], actions: [{ label: 'Close', primary: true }] });

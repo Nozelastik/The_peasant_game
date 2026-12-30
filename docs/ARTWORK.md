@@ -36,7 +36,7 @@ The words on development cards are in `public/js/flavour.js`. To style one card,
 |---|---|
 | `settlement` `city` `road` `robber` | One picture for everybody. Settlement is square, city 156 × 136, robber 90 × 130, road is a flat horizontal strip 160 × 34 |
 | `road-down` | A road pointing straight at you: its top and the cut end. Upright, 40 × 180 |
-| `knight` `knight2` | Expansion: a knight of strength 1 and of strength 2, upright, 240 × 348 (the shape matters more than the size). The game lays him down when he sleeps |
+| `knight` `knight2` `knight3` | Expansion: a knight of rank 1, 2 and 3, upright, 240 × 348 (the shape matters more than the size). The game lays him down when he sleeps, and adds the badge with his rank |
 | `settlement-red`, `city-blue`, `knight-green`, … | One per player colour: `red` `blue` `green` `orange` |
 
 An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted automatically. A `.png` cannot, so make all four colours or players will look alike.

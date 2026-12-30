@@ -70,8 +70,9 @@ export function createGame({ mode = 'peasant', options, players, flock = [] }, r
     discards: {}, afterDiscard: 'robber', offers: [], nextOffer: 1,
     longestRoad: { p: null, len: 0 }, largestArmy: { p: null, n: 0 },
     winner: null, log: [],
-    // The expansion. knights: corner -> { p, level, awake, since }. raid.at: how far the fleet has come.
-    ...(m.raid && { knights: {}, raid: { at: 0, landings: 0 }, ship: false, fallen: {}, chased: false }),
+    // The expansion. knights: corner -> { p, level, awake, since, trained }. raid.at: how far the fleet has come.
+    // flee: a knight who was pushed off his corner and whose owner must find him another, { p, at, knight }.
+    ...(m.raid && { knights: {}, raid: { at: 0, landings: 0 }, ship: false, fallen: {}, flee: null }),
   };
   if (m.raid) for (const pl of s.players) pl.medals = 0;
   if (m.start) layOut(s, m.start, rng);
@@ -103,10 +104,10 @@ export function setupOrder(n) {
 
 export const rulesOf = s => rulesFor(s.mode, s.options);
 const house = (s, rule) => rulesOf(s).house[rule];
-// Free corner, nobody next door. House rule "suburbs": your own city does not count as a
+// Free corner (a knight takes up room too), nobody next door. House rule "suburbs": your own city does not count as a
 // neighbour, unless it already touches another of your cities.
 const lonelyCity = (s, v, p) => s.buildings[v].type === 'city' && s.buildings[v].p === p && !GEO.vertices[v].adj.some(a => s.buildings[a]?.p === p && s.buildings[a].type === 'city');
-const openVertex = (s, v, p) => !s.buildings[v] && GEO.vertices[v].adj.every(a => {
+const openVertex = (s, v, p) => !s.buildings[v] && !s.knights?.[v] && GEO.vertices[v].adj.every(a => {
   const b = s.buildings[a];
   return !b || (house(s, 'suburbs') && lonelyCity(s, a, p));
 });
@@ -123,10 +124,11 @@ export function legalRoads(s, p) {
   if (s.players[p].left.road < 1) return [];
   if (s.phase === 'setupRoad') return GEO.vertices[s.setupVertex].edges.filter(e => s.roads[e] === undefined);
   // A road may leave a corner if your building is there, or if one of your roads
-  // reaches it and no opponent's building is sitting on it.
+  // reaches it and no opponent's building or knight is sitting on it.
   const reaches = v => {
     const b = s.buildings[v];
     if (b) return b.p === p;
+    if (blockedByKnight(s, v, p)) return false;
     return GEO.vertices[v].edges.some(e => s.roads[e] === p);
   };
   return GEO.edges.map((_, i) => i).filter(e => s.roads[e] === undefined && (reaches(GEO.edges[e].a) || reaches(GEO.edges[e].b)));
@@ -185,12 +187,45 @@ export const defence = (s, p) => knightsOf(s, p).reduce((n, v) => n + (s.knights
 export const raidStrength = s => Object.values(s.buildings).filter(b => b.type === 'city').length;
 const citiesOf = (s, p) => cornersOf(s.buildings, p).filter(v => s.buildings[v].type === 'city');
 export const fallSpots = citiesOf;
-// Free corners where a knight of p can stand: anywhere one of their roads leads. Knights never block a road or a settlement.
+// An opponent's knight, awake or asleep, closes his corner: no road goes on from there, no knight walks through, and it cuts the Longest Road.
+function blockedByKnight(s, v, p) { const k = s.knights?.[v]; return !!k && k.p !== p; }
+// Free corners where a new knight of p can stand: anywhere one of their roads leads. The distance rule does not apply to knights.
 const posts = (s, p) => GEO.vertices.map((_, i) => i).filter(v => !s.buildings[v] && !s.knights[v] && GEO.vertices[v].edges.some(e => s.roads[e] === p));
 // Where the same price recruits a new knight, or trains one you have.
-export const legalKnights = (s, p) => [...(s.players[p].left.knight > 0 ? posts(s, p) : []), ...knightsOf(s, p).filter(v => s.knights[v].level === 1)];
-// Knights who can chase the robber away: awake since an earlier turn, and right next to him.
-export const chasers = (s, p) => (s.phase !== 'main' || s.turn !== p || s.chased || !hasRaid(s) ? [] : knightsOf(s, p).filter(v => s.knights[v].awake && s.knights[v].since < s.turnNo && GEO.vertices[v].hexes.includes(s.robber)));
+export const legalKnights = (s, p) => !hasRaid(s) ? [] : [...(ranksLeft(s, p)[0] > 0 ? posts(s, p) : []), ...knightsOf(s, p).filter(v => !whyNotTrain(s, p, v))];
+export const ranksLeft = (s, p) => (rulesOf(s).ranks || []).map((n, i) => n - knightsOf(s, p).filter(v => s.knights[v].level === i + 1).length);
+export function whyNotTrain(s, p, v) {
+  const { level, trained } = s.knights[v], { ranks, topRankCities } = rulesOf(s);
+  if (level >= ranks.length) return 'He knows everything he will ever know.';
+  if (trained === s.turnNo) return 'One lesson per turn is all he can take.';
+  if (ranksLeft(s, p)[level] < 1) return `You already have ${ranks[level]} knights of rank ${level + 1}.`;
+  if (level + 1 === ranks.length && citiesOf(s, p).length < topRankCities) return `Rank ${ranks.length} takes ${topRankCities} cities.`;
+  return null;
+}
+// A knight acts (moves, pushes somebody away, chases the robber) if he was fed on an earlier turn. Acting puts him to sleep.
+export const canAct = (s, p, v) => hasRaid(s) && s.phase === 'main' && s.turn === p && s.knights[v]?.p === p && s.knights[v].awake && s.knights[v].since < s.turnNo;
+// Where a knight of p can walk from a corner, along p's own roads and past p's own pieces, but never past anybody else's.
+// push: opponents' knights at the end of the way whose rank is lower than his.
+function ways(s, p, from, level) {
+  const free = [], push = [], seen = new Set([from]), todo = [from];
+  while (todo.length) {
+    const v = todo.shift();
+    for (const e of GEO.vertices[v].edges) {
+      const w = otherEnd(e, v), b = s.buildings[w], k = s.knights[w];
+      if (s.roads[e] !== p || seen.has(w)) continue;
+      seen.add(w);
+      if (b ? b.p !== p : k && k.p !== p) { if (!b && k.level < level) push.push(w); continue; }
+      todo.push(w); if (!b && !k) free.push(w);
+    }
+  }
+  return { free, push };
+}
+export const knightMoves = (s, p, v) => (canAct(s, p, v) ? Object.values(ways(s, p, v, s.knights[v].level)).flat() : []);
+export const fleeSpots = s => (s.flee ? ways(s, s.flee.p, s.flee.at, 0).free : []);
+// Until the fleet has landed once, the robber stays in the desert: no 7, card or knight can move him.
+export const robberWaits = s => !!rulesOf(s).raid?.robberWaits && !s.raid.landings;
+// Knights who can chase the robber away: ready to act, and right next to him.
+export const chasers = (s, p) => (hasRaid(s) && !robberWaits(s) ? knightsOf(s, p).filter(v => canAct(s, p, v) && GEO.vertices[v].hexes.includes(s.robber)) : []);
 
 export function tradeRate(s, p, give) {
   let rate = 4;
@@ -210,7 +245,7 @@ export const handSize = pl => pl.res ? count(pl.res) : pl.resCount;
 
 export function roadLength(s, p) {
   const mine = GEO.edges.map((_, i) => i).filter(e => s.roads[e] === p);
-  const blocked = v => s.buildings[v] && s.buildings[v].p !== p;
+  const blocked = v => (s.buildings[v] && s.buildings[v].p !== p) || blockedByKnight(s, v, p);
   const used = new Set();
   const walk = v => {
     let best = 0;
@@ -258,7 +293,7 @@ export function apply(prev, p, action, rng = secureRandom) {
 }
 const WRONG_PHASE = {
   roll: 'Roll the dice first.', discard: 'Waiting for players to discard.', robber: 'Move the robber first.',
-  steal: 'Choose a card to steal first.', raid: 'Waiting for a city to fall.', freeKnight: 'Place your knight first.', desertGift: 'Take your resource from the desert first.', amend: 'Finish the road amendment first.',
+  steal: 'Choose a card to steal first.', raid: 'Waiting for a city to fall.', flee: 'Waiting for a knight to find another corner.', freeKnight: 'Place your knight first.', desertGift: 'Take your resource from the desert first.', amend: 'Finish the road amendment first.',
   pick: 'Take your resources first.', loseRoad: 'Choose which road you lose first.', loseTown: 'Choose what the plague takes first.', choice: 'Answer yes or no first.', promote: 'Choose which settlements become cities first.', freeRoads: 'Place your free roads first.', main: 'You have already rolled.',
   setupSettlement: 'Place a starting settlement first.', setupRoad: 'Place a road next to your new settlement first.',
 };
@@ -328,7 +363,10 @@ function produce(s, total, emit) {
   });
   if (!any) emit({ t: 'nothing', total });
 }
-function callRobber(s) { Object.assign(s, { phase: 'robber', extort: null, asked: [], spared: [] }); }
+function callRobber({ s, emit }) {
+  if (robberWaits(s)) { emit({ t: 'robberWaits' }); return afterRobber({ s }); }
+  Object.assign(s, { phase: 'robber', extort: null, asked: [], spared: [] });
+}
 function halveHands(s, over) {
   s.discards = {};
   s.players.forEach((pl, i) => { const n = count(pl.res); if (n > over && n > 1) s.discards[i] = Math.floor(n / 2); });
@@ -346,7 +384,6 @@ function steal({ s, p, rng, me, emit }, victim, card) {
 }
 function startTurn(s, p, emit) {
   Object.assign(s, { turn: p, turnNo: s.turnNo + 1, phase: 'roll', rolled: false, devPlayed: false, freeRoads: 0, doubles: 0, offers: [], dice: null });
-  if (hasRaid(s)) s.chased = false;
   emit({ t: 'turn', p });
   endDroughts(s, emit, d => d.until < s.turnNo);
 }
@@ -374,7 +411,7 @@ const findOffer = (s, id) => { const o = s.offers.find(x => x.id === id); must(o
 const DEV = {
   knight(ctx) {
     const { s, p, emit } = ctx;
-    if (!hasRaid(s)) { callRobber(s); return updateLargestArmy(s, p, emit); }
+    if (!hasRaid(s)) { callRobber(ctx); return updateLargestArmy(s, p, emit); }
     must(legalKnights(s, p).length, 'You have nowhere to put a knight, and nobody left to train.');
     s.phase = 'freeKnight';                                     // expansion: the card is a free knight, wide awake
   },
@@ -422,7 +459,7 @@ function proceed(ctx) {
     if (what === 'freeRoad' && legalRoads(s, p).length) { s.freeRoads = x; s.phase = 'freeRoads'; return; }
     if (what === 'choice') { s.phase = 'choice'; return; }
     if (what === 'promote') { s.promotes = x; s.phase = 'promote'; return; }
-    if (what === 'robber') { callRobber(s); return; }
+    if (what === 'robber') { callRobber(ctx); return; }
   }
   s.why = null; afterRobber(ctx);                             // kept cards may be used before the roll
 }
@@ -470,7 +507,7 @@ function settleRoll(ctx) {
   }
   ageDroughts(s, emit);
   s.afterDiscard = 'robber';
-  if (halveHands(s, rulesOf(s).handLimit)) s.phase = 'discard'; else callRobber(s);
+  if (halveHands(s, rulesOf(s).handLimit)) s.phase = 'discard'; else callRobber(ctx);
 }
 function drawFortune(ctx) {
   const { s, p, me, rng, emit } = ctx;
@@ -501,20 +538,18 @@ function land(ctx) {
 }
 // A city is sacked. It lives on as a settlement, even if the player has no settlement piece left (then the stock reads -1 until one is used up).
 function fall(s, p, v, emit) { s.buildings[v].type = 'settlement'; s.players[p].left.city++; s.players[p].left.settlement--; emit({ t: 'cityLost', p, at: v }); }
-function putKnight({ s, p, me, emit }, at, awake) {
-  must(legalKnights(s, p).includes(at), 'A knight cannot stand there.');
+function putKnight({ s, p, emit }, at, awake) {
   const old = s.knights[at];
-  if (old) { old.level = 2; if (awake && !old.awake) Object.assign(old, { awake, since: s.turnNo }); } else { s.knights[at] = { p, level: 1, awake, since: s.turnNo }; me.left.knight--; }
-  emit({ t: 'knight', p, at, how: old ? 'train' : 'recruit', free: awake });
+  must(legalKnights(s, p).includes(at), (old?.p === p && whyNotTrain(s, p, at)) || 'A knight cannot stand there.');
+  if (old) { old.level++; old.trained = s.turnNo; if (awake && !old.awake) Object.assign(old, { awake, since: s.turnNo }); } else s.knights[at] = { p, level: 1, awake, since: s.turnNo };
+  emit({ t: 'knight', p, at, how: old ? 'train' : 'recruit', level: s.knights[at].level, free: awake });
+  updateLongestRoad(s, emit);                                 // he may be standing on somebody's road
 }
-// Somebody builds where a knight stands: he walks to the nearest corner his master's roads reach, or goes home.
-function stepAside(s, at, emit) {
-  const k = s.knights?.[at]; if (!k) return;
-  delete s.knights[at];
-  const free = new Set(posts(s, k.p)), seen = new Set([at]); let ring = [at], to = null;
-  while (ring.length && to === null) { ring = [...new Set(ring.flatMap(v => GEO.vertices[v].adj))].filter(v => !seen.has(v)); ring.forEach(v => seen.add(v)); to = ring.find(v => free.has(v)) ?? null; }
-  if (to === null) s.players[k.p].left.knight++; else s.knights[to] = k;
-  emit({ t: 'knightMoved', p: k.p, from: at, to });
+// A knight who was pushed away lands on another corner of his own road network, awake or asleep as he was. With nowhere to go he leaves the board.
+function flee(s, to, emit) {
+  const { p, at, knight } = s.flee; s.flee = null;
+  if (to !== undefined) s.knights[to] = knight;
+  emit({ t: 'knightFled', p, from: at, to: to ?? null });
 }
 
 const ACTIONS = {
@@ -570,13 +605,32 @@ const ACTIONS = {
     pay(s, me, COSTS.wake); Object.assign(s.knights[a.at], { awake: true, since: s.turnNo });
     emit({ t: 'wake', p, at: a.at });
   } },
-  // Expansion: a knight next to the robber drives him off, once per turn. It makes him tired.
-  chase: { phases: ['main'], run({ s, p, emit }, a) {
+  // Expansion, the three things a knight can do. Each one puts him to sleep.
+  chase: { phases: ['main'], run(ctx, a) {
+    const { s, p, emit } = ctx;
     must(hasRaid(s), 'There are no knights in this game.');
-    must(!s.chased, 'One chase per turn is enough.');
-    must(chasers(s, p).includes(a.at), 'He needs to be awake since an earlier turn, and right next to the robber.');
-    s.chased = true; s.knights[a.at].awake = false;
-    emit({ t: 'chase', p, at: a.at }); callRobber(s);
+    must(chasers(s, p).includes(a.at), robberWaits(s) ? 'The robber stays where he is until the fleet has landed once.' : 'He needs to be awake since an earlier turn, and right next to the robber.');
+    s.knights[a.at].awake = false;
+    emit({ t: 'chase', p, at: a.at }); callRobber(ctx);
+  } },
+  // Walk along your roads to a free corner, or onto a weaker opponent, who must then find another corner.
+  moveKnight: { phases: ['main'], run({ s, p, emit }, a) {
+    must(hasRaid(s), 'There are no knights in this game.');
+    must(canAct(s, p, a.from), 'He needs to be awake since an earlier turn.');
+    must(knightMoves(s, p, a.from).includes(a.to), 'He cannot get there along your roads.');
+    const knight = s.knights[a.from], other = s.knights[a.to];
+    delete s.knights[a.from]; s.knights[a.to] = knight; knight.awake = false;
+    emit({ t: 'knightMoved', p, from: a.from, to: a.to, pushed: other ? other.p : null });
+    if (other) {
+      s.flee = { p: other.p, at: a.to, knight: other };
+      const spots = fleeSpots(s); if (spots.length > 1) s.phase = 'flee'; else flee(s, spots[0], emit);      // his owner chooses, if there is a choice
+    }
+    updateLongestRoad(s, emit);
+  } },
+  fleeTo: { phases: ['flee'], anyone: true, run({ s, p, emit }, a) {
+    must(s.flee.p === p, 'It is not your knight who has to go.');
+    must(fleeSpots(s).includes(a.at), 'He cannot get there along your roads.');
+    flee(s, a.at, emit); s.phase = 'main'; updateLongestRoad(s, emit);
   } },
   discard: { phases: ['discard'], anyone: true, run(ctx, a) {
     const { s, p, me, emit } = ctx, n = s.discards[p];
@@ -587,7 +641,7 @@ const ACTIONS = {
     pay(s, me, res); delete s.discards[p];
     emit({ t: 'discard', p, res });
     if (Object.keys(s.discards).length) return;
-    if (s.afterDiscard === 'main') s.phase = 'main'; else if (s.afterDiscard === 'todo') proceed(ctx); else callRobber(s);
+    if (s.afterDiscard === 'main') s.phase = 'main'; else if (s.afterDiscard === 'todo') proceed(ctx); else callRobber(ctx);
   } },
   moveRobber: { phases: ['robber'], run(ctx, a) {
     const { s, p, emit } = ctx;
@@ -686,7 +740,7 @@ const ACTIONS = {
     if (--s.promotes < 1) proceed(ctx);
   } },
   // The affair: take a card from whoever just moved the robber, until the next player rolls.
-  blackmail: { phases: ['roll', 'main', 'discard', 'robber', 'steal', 'desertGift', 'freeRoads', 'pick', 'loseRoad', 'loseTown', 'choice', 'promote', 'raid', 'freeKnight'], anyone: true, run(ctx, a) {
+  blackmail: { phases: ['roll', 'main', 'discard', 'robber', 'steal', 'desertGift', 'freeRoads', 'pick', 'loseRoad', 'loseTown', 'choice', 'promote', 'raid', 'flee', 'freeKnight'], anyone: true, run(ctx, a) {
     const { s, p, me, emit } = ctx;
     must(holds(me, 'affair'), 'You have nothing on the robber.');
     must(canBlackmail(s, p), 'Wait until somebody else moves the robber and has cards to take.');
@@ -710,12 +764,12 @@ const ACTIONS = {
     must(me.left[a.what] > 0, `You have no ${a.what === 'city' ? 'cities' : a.what + 's'} left.`);
     must(canPay(me.res, COSTS[a.what]), 'You cannot afford that.');
     if (a.what === 'road') { pay(s, me, COSTS.road); return putRoad(ctx, a.at, false); }
-    must(legalSpots(s, p, a.what).includes(a.at), `A ${a.what} cannot go there.`);
+    must(legalSpots(s, p, a.what).includes(a.at), s.knights?.[a.at] && a.what === 'settlement' ? 'A knight is standing there. He has to go first.' : `A ${a.what} cannot go there.`);
     pay(s, me, COSTS[a.what]);
     s.buildings[a.at] = { p, type: a.what }; me.left[a.what]--;
     if (a.what === 'city') me.left.settlement++;
     emit({ t: 'build', p, type: a.what, at: a.at });
-    if (a.what === 'settlement') { updateLongestRoad(s, emit); stepAside(s, a.at, emit); }     // may cut someone's road
+    if (a.what === 'settlement') updateLongestRoad(s, emit);     // may cut someone's road
   } },
   finishRoads: { phases: ['freeRoads'], run(ctx) { ctx.s.freeRoads = 0; afterRobber(ctx); } },
   buyDev: { phases: ['main'], run({ s, p, me, emit }) {

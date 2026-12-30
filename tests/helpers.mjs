@@ -20,16 +20,24 @@ export const give = (s, p, res) => { for (const r in res) { s.players[p].res[r] 
 export function skipSetup(s, rng = seeded(9)) { while (s.phase.startsWith('setup')) s = R.apply(s, s.turn, autoAction(s, s.turn, rng), rng).state; return s; }
 export function mainPhase(n = 3, seed = 1, options) { const s = skipSetup(newGame(n, seed, undefined, options)); s.phase = 'main'; s.rolled = true; s.turnNo = 5; for (const p of s.players) give(s, s.players.indexOf(p), Object.fromEntries(RESOURCES.map(r => [r, -p.res[r]]))); return s; }
 
-// Expansion: when a player bothers to defend. 'normal' keeps up with the others, 'idle' never lifts a finger, 'warlord' lives for medals.
+// Expansion: when a player bothers to defend. 'normal' keeps up with the others, 'idle' never lifts a finger, 'warlord' lives for medals, 'brawler' picks fights.
 function knightAction(s, p, me, rng, style) {
   if (style === 'idle') return null;
   const away = R.rulesOf(s).raid.steps - s.raid.at, force = R.raidStrength(s), each = s.players.map((_, i) => R.defence(s, i)), total = each.reduce((a, b) => a + b, 0), mine = each[p];
   const towns = s.players.map((_, i) => i).filter(i => R.fallSpots(s, i).length), least = towns.includes(p) && mine <= Math.min(...towns.map(i => each[i])), rivals = Math.max(...each.filter((_, i) => i !== p));
-  const strength = R.knightsOf(s, p).reduce((n, v) => n + s.knights[v].level, 0), share = Math.ceil(force / s.players.length), war = style === 'warlord';
-  const asleep = R.sleepers(s, p).sort((a, b) => s.knights[b].level - s.knights[a].level), spots = R.legalKnights(s, p), pay = c => R.canPay(me.res, COSTS[c]);
+  const strength = R.knightsOf(s, p).reduce((n, v) => n + s.knights[v].level, 0), share = Math.ceil(force / s.players.length), war = style === 'warlord', brawl = style === 'brawler';
+  const asleep = R.sleepers(s, p).sort((a, b) => s.knights[b].level - s.knights[a].level), all = R.legalKnights(s, p), sett = R.legalSettlements(s, p), good = all.filter(v => !sett.includes(v)), spots = good.length ? good : all, pay = c => R.canPay(me.res, COSTS[c]);
+  if (brawl && asleep.length && pay('wake') && rng() < 0.5) return { type: 'wake', at: asleep[0] };
   if (asleep.length && pay('wake') && away <= (war ? 5 : 3) && (war || (least && total < force + 1) || total < force || (mine + s.knights[asleep[0]].level > rivals && total >= force - 2))) return { type: 'wake', at: asleep[0] };
-  if (spots.length && pay('knight') && strength < (war ? 6 : share + (away <= 3 && total < force ? 1 : 0))) return { type: 'build', what: 'knight', at: spots[Math.floor(rng() * spots.length)] };
+  if (spots.length && pay('knight') && strength < (war || brawl ? 6 : share + (away <= 3 && total < force ? 1 : 0))) return { type: 'build', what: 'knight', at: spots[Math.floor(rng() * spots.length)] };
   const hunt = R.chasers(s, p); if (hunt.length && away > 3) return { type: 'chase', at: hunt[0] };
+  // far from a landing, idle knights go looking for trouble: push someone away, cut a road, or make room for a house
+  if (away > (brawl ? 1 : 3)) for (const from of R.knightsOf(s, p)) {
+    const to = R.knightMoves(s, p, from), push = to.filter(v => s.knights[v]); if (!to.length) continue;
+    if (push.length && rng() < (brawl ? 1 : 0.5)) return { type: 'moveKnight', from, to: push[0] };
+    const cut = to.find(v => !s.knights[v] && s.players.some((_, i) => i !== p && GEO.vertices[v].edges.filter(e => s.roads[e] === i).length === 2)); if (cut !== undefined && rng() < 0.5) return { type: 'moveKnight', from, to: cut };
+    if (rng() < (brawl ? 0.4 : 0.05)) return { type: 'moveKnight', from, to: to[Math.floor(rng() * to.length)] };
+  }
   return null;
 }
 // A greedy but legal player, used to run whole games from start to finish.

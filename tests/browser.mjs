@@ -39,20 +39,23 @@ const decide = page => page.evaluate(async () => {
   if (pop) {
     if (pop.matches('.steal')) { click(any([...pop.querySelectorAll('.stealcard')])); return did('steal'); }
     if (pop.matches('.extort') && pop.querySelector('.popup-actions .primary').disabled) { click(any([...pop.querySelectorAll('.person')])); click(any([...document.querySelectorAll('.popup .pickcard')])); return did('demand'); }
+    if (pop.matches('.knightpop')) { const b = [...pop.querySelectorAll('.act:not(.dim)')].find(b => /^Move|^Chase/.test(b.textContent) ) || pop.querySelector('.plain'), l = b.textContent; click(b); return did(l); }
     const plus = [...pop.querySelectorAll('.pickcard:not(:disabled)')], go = pop.querySelector('.popup-actions .primary');
     if (go && !go.disabled) { const l = go.textContent; click(go); return did(l); }
     if (plus.length) { click(any(plus)); return did('pick'); }
     const keep = pop.querySelector('.popup-actions .plain'); if (keep) click(keep); return did('closed');
   }
-  if (q('.confirm:not([hidden]) .primary')) { click(q('.confirm .primary')); return did('confirm'); }
+  if (q('.confirm:not([hidden]) .primary')) { const b = q('.confirm .primary'), l = b.textContent; click(b); return did(l); }
   const link = t => all('.ribbon .link').find(b => b.textContent === t);
   const shake = all('.slip button').find(b => b.textContent === 'Pay' || b.textContent === 'Refuse'); if (shake) { const b = any(all('.slip button:not(:disabled)')), l = b.textContent; click(b); return did(l); }
   if (all('.slip').some(x => x.textContent.startsWith('Your demand')) && Math.random() < 0.98) return 'wait';
+  const men = all('.knight.ready'); if (men.length && !all('.spot').length && Math.random() < 0.25) { click(any(men)); return did('tap a knight'); }
   if (link('Chase the robber away') && Math.random() < 0.3) { click(link('Chase the robber away')); return did('chase'); }
   if (link('Extort someone first') && Math.random() < 0.15) { click(link('Extort someone first')); return did('extort'); }
   if (q('.ribbon .skip') && Math.random() < 0.4) { click(q('.ribbon .skip')); return did('skip amendment'); }
   if (link('Pick another road')) did('amend');
-  const spots = all('.spot'); if (spots.length) { click(spots[0].getAttribute('aria-label').startsWith('corner') || spots[0].getAttribute('aria-label').startsWith('settlement') ? spots.sort((a, b) => worth(b) - worth(a))[0] : any(spots)); return did('spot'); }
+  const spots = all('.spot'), foes = all('.spot[aria-label^="knight"]'); if (foes.length && Math.random() < 0.6) { click(any(foes)); return did('spot'); }
+  if (spots.length) { click(spots[0].getAttribute('aria-label').startsWith('corner') || spots[0].getAttribute('aria-label').startsWith('settlement') ? spots.sort((a, b) => worth(b) - worth(a))[0] : any(spots)); return did('spot'); }
   const answers = all('.slip button:not(:disabled)'); if (answers.length && Math.random() < 0.8) { const b = any(answers), l = b.textContent; click(b); return did(l); }
   const roll = q('.roll'); 
   const card = q('.devcard.ready'); if (card && Math.random() < 0.6) { click(card); return did('playcard'); }
@@ -129,7 +132,7 @@ try {
     return false;
   };
   await playAll(pages, { until: flaky }); await wait(600); console.log(`ok  survived ${drops} dropped connections, ${forced} of them with a window open`);
-  const boards = await Promise.all(pages.map(p => p.evaluate(() => [document.querySelectorAll('.building').length, document.querySelectorAll('.board .road').length, document.querySelector('.robber').getAttribute('transform')].join('|'))));
+  const boards = await Promise.all(pages.map(p => p.evaluate(() => [document.querySelectorAll('.building').length, document.querySelectorAll('.board .road').length, [...document.querySelectorAll('.board .knight')].map(k => k.dataset.knight + k.getAttribute('aria-label')).sort().join(), document.querySelector('.robber').getAttribute('transform')].join('|'))));
   assert.equal(new Set(boards).size, 1, 'boards differ: ' + boards);
   const champ = (await Promise.all(pages.map(async p => [p, await p.$('.sheepform input')]))).filter(x => x[1]); assert.equal(champ.length, 1, 'only the winner names a sheep');
   await champ[0][0].fill('.sheepform input', 'Dolly'); await champ[0][0].click('text=Name her'); await champ[0][0].waitForSelector('text=Dolly joins');

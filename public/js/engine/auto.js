@@ -2,7 +2,7 @@
 // connection cannot freeze everyone's evening. It never builds or trades.
 import { RESOURCES } from './config.js';
 import { GEO } from './geometry.js';
-import { legalSettlements, legalRoads, robberVictims, robberSpots, plagueSpots, legalCities, legalKnights, fallSpots, shuffle } from './rules.js';
+import { legalSettlements, legalRoads, robberVictims, robberSpots, plagueSpots, legalCities, legalKnights, fallSpots, fleeSpots, shuffle } from './rules.js';
 
 const pips = n => (n ? 6 - Math.abs(7 - n) : 0);
 export const cornerValue = (s, v) => GEO.vertices[v].hexes.reduce((t, h) => t + pips(s.hexes[h].number), 0);
@@ -10,6 +10,7 @@ export const cornerValue = (s, v) => GEO.vertices[v].hexes.reduce((t, h) => t + 
 export function mustAct(s) {
   if (s.phase === 'over') return [];
   if (s.phase === 'raid') return Object.keys(s.fallen).map(Number);
+  if (s.phase === 'flee') return [s.flee.p];
   return s.phase === 'discard' ? Object.keys(s.discards).map(Number) : [s.turn];
 }
 export function autoAction(s, p, rng) {
@@ -31,6 +32,7 @@ export function autoAction(s, p, rng) {
     case 'loseRoad': return { type: 'loseRoad', at: shuffle(Object.keys(s.roads).map(Number).filter(e => s.roads[e] === p), rng)[0] };
     case 'loseTown': return { type: 'loseTown', at: plagueSpots(s, p).sort((a, b) => cornerValue(s, a) - cornerValue(s, b))[0] };
     case 'raid': return { type: 'loseCity', at: fallSpots(s, p).sort((a, b) => cornerValue(s, a) - cornerValue(s, b))[0] };
+    case 'flee': return { type: 'fleeTo', at: shuffle(fleeSpots(s), rng)[0] };
     case 'freeKnight': return { type: 'build', what: 'knight', at: shuffle(legalKnights(s, p), rng)[0] };
     case 'promote': return { type: 'promote', at: legalCities(s, p).sort((a, b) => cornerValue(s, b) - cornerValue(s, a))[0] };
     case 'choice': return { type: 'choice', yes: false };

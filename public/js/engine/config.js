@@ -29,6 +29,8 @@ const HOUSE = {
 };
 
 // The first-game setup of the 2025 French edition: land, numbers, harbours, and where each colour starts.
+// One change, to make the four colours more even: the 8 and the 11 at the top have changed places, and so have the 6 and the 9 at the bottom left.
+// The rulebook has [8, 11, 6, 3, 4, 9, 10, 5, 12, 11, 5, 2, 9, 4, 8, 6, 3, 10], and leaves white (our green) out with three players.
 const TERRAIN = [
   'desert', 'wheat', 'sheep',
   'brick', 'sheep', 'wood', 'ore',
@@ -36,14 +38,14 @@ const TERRAIN = [
   'wheat', 'brick', 'ore', 'wood',
   'ore', 'wheat', 'sheep',
 ];
-const NUMBERS = [8, 11, 6, 3, 4, 9, 10, 5, 12, 11, 5, 2, 9, 4, 8, 6, 3, 10];
+const NUMBERS = [11, 8, 6, 3, 4, 9, 10, 5, 12, 11, 5, 2, 6, 4, 8, 9, 3, 10];
 // Every starting settlement sits on the top corner of a hex: [hex, road direction].
-// The first of each pair pays the starting resources.
+// The first of each pair pays the starting resources. The last colour sits out when fewer than four play: without red, the other three are the most even.
 const START = {
-  red: [[5, 'left'], [16, 'left']],
   blue: [[17, 'left'], [15, 'left']],
   orange: [[8, 'left'], [10, 'up']],
-  green: [[13, 'left'], [18, 'left']],      // white in the rulebook; sits out when fewer than four play
+  green: [[13, 'left'], [18, 'left']],      // white in the rulebook
+  red: [[5, 'left'], [16, 'left']],
 };
 
 const PEASANT = {
@@ -79,7 +81,7 @@ export const MODES = {
   },
 };
 
-// The expansion "The King's Revenge": the knights and the attack of a light Cities & Knights.
+// The expansion "The King's Revenge": the knights and the attack of Cities & Knights, without its commodities and progress cards.
 // It can be laid over either mode. Only what differs from the base game is listed here.
 const REVENGE = {
   victoryPoints: 13,
@@ -87,8 +89,10 @@ const REVENGE = {
   // the second; on the fixed map, it is this one of the pairs in START.
   startCity: { red: 0, blue: 0, orange: 1, green: 1 },      // chosen by simulation: the fairest of the 16 combinations
   largestArmyMin: null,       // no Largest Army: knights are pieces now, and medals take its place
-  knights: 4,                 // each player's knights
-  raid: { steps: 7, ships: 3 },      // the fleet lands after 7 ships; 3 of the 6 sides of its die show one
+  ranks: [2, 2, 2],           // each player's knights of rank 1, 2 and 3
+  topRankCities: 2,           // cities you need to train a knight to rank 3 (Cities & Knights asks for a Fortress, which needs commodities)
+  // The fleet lands after 7 ships; 3 of the 6 sides of its die show one. Until it has landed once, nobody can move the robber.
+  raid: { steps: 7, ships: 3, robberWaits: true },
 };
 
 // What was chosen when the game was set up. Older saved games have no options: these are theirs.
@@ -99,7 +103,7 @@ export function rulesFor(mode, options) {
   const o = cleanOptions(options), key = `${mode}.${o.raid}.${o.fortune}`;
   if (!made[key]) {
     const base = MODES[mode], over = o.raid ? REVENGE : {};
-    made[key] = { ...base, ...over, limits: { ...base.limits, ...(o.raid && { knight: REVENGE.knights }) }, house: { ...base.house, fortune: base.house.fortune && o.fortune } };
+    made[key] = { ...base, ...over, house: { ...base.house, fortune: base.house.fortune && o.fortune } };
   }
   return made[key];
 }

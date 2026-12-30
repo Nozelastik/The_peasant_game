@@ -197,19 +197,21 @@ raster['ui/raft'] = svg(600, 400, planks(600, 400, 6, ['#8a6840', '#7d5d38', '#9
 raster['ui/paper'] = paper;
 raster['ui/tray'] = svg(400, 300, planks(400, 300, 5, ['#54251f', '#5d2a22', '#4b211b'], 3, true));
 /* ---------- the expansion: knights, the fleet, and its die ---------- */
-// A peasant in a bucket. knight2 is the trained one: plume, breastplate, and an actual sword.
-const knight = pro => svg(80, 116, `
+// A peasant in a bucket. Rank 2 has a plume, a breastplate and an actual sword. Rank 3 has a cape, and everything is gold.
+const knight = (rank, pro = rank > 1, top = rank > 2) => svg(80, 116, `
+  ${top ? path('M20 54Q2 80 4 108Q24 100 38 106Q54 100 72 106Q74 76 54 54Z', 'var(--c,#a32a22)', INK, 3.5) + path('M12 78Q10 92 10 104M64 78Q66 90 66 102', 'none', 'var(--c-dark,#6b1a15)', 3) : ''}
   ${pro ? path('M62 20L70 82', 'none', INK, 9) + path('M62 20L70 82', 'none', '#c9cdc9', 4.5) + path('M56 74L78 70', 'none', INK, 9) + path('M56 74L78 70', 'none', '#d9a441', 4)
     : path('M68 14V106', 'none', INK, 8) + path('M68 14V106', 'none', '#8a5c33', 3.6) + path('M58 6V20Q58 27 68 27Q78 27 78 20V6M68 4V27', 'none', INK, 7) + path('M58 6V20Q58 27 68 27Q78 27 78 20V6M68 4V27', 'none', '#9aa09c', 3)}
   ${path('M26 92V108H18M46 92V108H54', 'none', INK, 9)}${path('M26 92V107H19M46 92V107H53', 'none', '#6b4a2b', 4)}
   ${path('M18 58Q36 46 56 58L60 94Q38 102 14 94Z', 'var(--c,#a32a22)', INK, 3.5)}${path('M38 52L56 58L60 94Q50 98 40 98Z', 'var(--c-dark,#6b1a15)', 'none', 0, 'opacity=".6"')}
-  ${pro ? path('M22 58Q37 50 52 58L50 78Q37 86 24 78Z', '#aab0ad', INK, 3) + path('M37 54V82', 'none', INK, 2) : path('M15 80Q38 87 59 80', 'none', INK, 5) + path('M15 80Q38 87 59 80', 'none', '#6b4a2b', 2)}
+  ${top ? path('M17 60Q24 51 33 55L30 65Q22 63 18 68ZM57 60Q50 51 41 55L44 65Q52 63 56 68Z', '#e2b64f', INK, 3) + path('M15 82Q38 89 59 82', 'none', INK, 7) + path('M15 82Q38 89 59 82', 'none', '#e2b64f', 3.2)
+    : pro ? path('M22 58Q37 50 52 58L50 78Q37 86 24 78Z', '#aab0ad', INK, 3) + path('M37 54V82', 'none', INK, 2) : path('M15 80Q38 87 59 80', 'none', INK, 5) + path('M15 80Q38 87 59 80', 'none', '#6b4a2b', 2)}
   ${path('M54 60Q66 64 66 74', 'none', INK, 11)}${path('M54 60Q66 64 66 74', 'none', 'var(--c,#a32a22)', 5.5)}
-  ${path('M20 18L54 18L51 50Q37 57 23 50Z', '#8d9491', INK, 3.5)}${path('M40 18L54 18L51 50Q46 53 40 54Z', '#676e6b', 'none', 0)}
-  ${path('M26 34L48 34', 'none', INK, 6)}<circle cx="32" cy="34" r="2.2" fill="#fff6dc"/><circle cx="42" cy="34" r="2.2" fill="#fff6dc"/>${path('M18 18H56', 'none', INK, 7)}${path('M19 18H55', 'none', '#b9c0bc', 2.6)}
-  ${pro ? path('M36 16Q30 -2 50 0Q46 6 54 8Q44 10 42 16Z', 'var(--c-lit,#c9564a)', INK, 3) : path('M20 20Q36 -2 54 20', 'none', INK, 2.6)}
-  ${path(pro ? 'M2 58L32 58Q34 86 17 98Q0 86 2 58Z' : 'M17 58A17 19 0 1 1 16.9 58Z', pro ? 'var(--c-lit,#c9564a)' : '#a9814c', INK, 3.5)}${pro ? path('M17 62V93M5 72H29', 'none', '#fff6dc', 4) : path('M17 60V95M2 76H32', 'none', INK, 2) + '<circle cx="17" cy="77" r="5" fill="#8d9491" stroke="#1d1712" stroke-width="2.5"/>'}`, 'overflow="visible"');
-vector['pieces/knight'] = knight(false); vector['pieces/knight2'] = knight(true);
+  ${path('M20 18L54 18L51 50Q37 57 23 50Z', top ? '#e2b64f' : '#8d9491', INK, 3.5)}${path('M40 18L54 18L51 50Q46 53 40 54Z', top ? '#a87a24' : '#676e6b', 'none', 0)}
+  ${path('M26 34L48 34', 'none', INK, 6)}<circle cx="32" cy="34" r="2.2" fill="#fff6dc"/><circle cx="42" cy="34" r="2.2" fill="#fff6dc"/>${path('M18 18H56', 'none', INK, 7)}${path('M19 18H55', 'none', top ? '#ffe9a8' : '#b9c0bc', 2.6)}
+  ${top ? path('M20 16L16 -3L28 7L37 -8L46 7L58 -3L54 16Z', 'var(--c-lit,#c9564a)', INK, 3) : pro ? path('M36 16Q30 -2 50 0Q46 6 54 8Q44 10 42 16Z', 'var(--c-lit,#c9564a)', INK, 3) : path('M20 20Q36 -2 54 20', 'none', INK, 2.6)}
+  ${path(pro ? 'M2 58L32 58Q34 86 17 98Q0 86 2 58Z' : 'M17 58A17 19 0 1 1 16.9 58Z', pro ? 'var(--c-lit,#c9564a)' : '#a9814c', INK, 3.5)}${pro ? path('M17 62V93M5 72H29', 'none', top ? '#ffd873' : '#fff6dc', top ? 6 : 4) : path('M17 60V95M2 76H32', 'none', INK, 2) + '<circle cx="17" cy="77" r="5" fill="#8d9491" stroke="#1d1712" stroke-width="2.5"/>'}`, 'overflow="visible"');
+vector['pieces/knight'] = knight(1); vector['pieces/knight2'] = knight(2); vector['pieces/knight3'] = knight(3);
 // The King's flagship, seen from the side.
 const royal = `${path('M14 62H88Q86 80 72 86H30Q16 82 14 62Z', '#5e3c1f', INK, 4)}${path('M17 70Q50 76 86 70', 'none', '#d9a441', 3)}${path('M14 62L10 50H26L28 62M88 62L92 52H78L76 62', '#7a5230', INK, 3.5)}
   ${path('M50 62V8', 'none', INK, 6)}${path('M27 20Q50 28 74 20Q80 38 76 54Q50 60 26 54Q22 38 27 20Z', '#efe3c2', INK, 3.5)}${path('M38 44L36 30L44 37L50 27L56 37L64 30L62 44Z', '#d9a441', INK, 2.6)}${path('M50 8L70 4L64 11L70 17L50 16Z', '#a32a22', INK, 2.6)}`;
