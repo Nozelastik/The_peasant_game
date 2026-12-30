@@ -93,11 +93,11 @@ Commodities, city improvements, metropolises, progress cards, city walls and the
 
 ## A Sailor's Tale
 
-A game of its own for 3 or 4 players, after the French edition of Seafarers (2025). Official rules only: no house rules, no fortune cards, no King's Revenge. Its data is in `public/js/engine/scenarios.js`, its board questions in `sea.js`; the other games never run any of it.
+A game of its own for 3 or 4 players, after the French edition of Seafarers (2025). The four printed maps use the official rules only. In the New World, fortune cards and the house rules of the base game can each be switched on or off at setup. The King's Revenge does not mix with either. Its data is in `public/js/engine/scenarios.js`, its board questions in `sea.js`; the other games never run any of it.
 
 | Map | VP | Start | Extra VP | Peasant | Knight |
 |---|---|---|---|---|---|
-| The New World | 12 | Anywhere | +1 | (always shuffled) | Land, numbers and robber drawn at random; players place the 10 harbours in turn |
+| The New World | 12 | Anywhere | +2 | (always shuffled) | Land, numbers and robber drawn at random; players place the 10 harbours in turn |
 | New Shores | 14 | Big island | +2 | As printed | Big island and small islands shuffled apart |
 | The Four Islands | 13 | One or two islands | +2 | As printed | Shuffled per island |
 | Into the Fog | 12 | Any land you can see | none | As printed, hidden tiles always shuffled | Shuffled per island |
@@ -105,16 +105,26 @@ A game of its own for 3 or 4 players, after the French edition of Seafarers (202
 
 "Extra VP" goes to your first settlement on each island where you did not start, even if others got there first.
 
-- **Ships** cost 1 wood and 1 sheep, 15 each. They lie on edges that touch the sea and start from your building or your ship. A road and a ship only join at your own building.
+- **Ships** cost 1 wood and 1 sheep, 15 each. On the shore they show as a pier in the player's colour, on open water as a boat; the rules are the same. They lie on edges that touch the sea and start from your building or your ship. A road and a ship only join at your own building.
 - **Moving:** once per turn, the last ship of an open line. Not one built this turn, not one next to the pirate.
 - **7 or Knight:** move the robber or the pirate. The pirate stays at sea, robs a player with a ship on his hex, and stops ships from being built, moved in or moved away there.
 - **Gold river:** 1 card of your choice per settlement, 2 per city.
 - **Fog:** a ship or road that reaches a corner of a hidden tile turns it over. Land gets a number and pays one card.
 - **Longest Road** counts roads and ships. The Road Building card gives two pieces, in any mix.
 
+House rules in the New World:
+
+- **Doubles, the first 7, 2 and 12 (four players), extortion:** as in the base game. Whoever pays an extortionist is spared by the robber and the pirate.
+- **Road amendment:** roads only. Ships can be moved every turn anyway. Whoever started with two ships is skipped.
+- **Suburbs:** off unless you switch it on. It leaves more room at home: in bot games about a fifth fewer islands got settled.
+- **Desert:** not offered, there is no desert.
+- **Fortune cards** come from doubles, so they need that rule. The affair works against whoever moved the robber or the pirate. If the plague takes a settlement on a new island, you keep the VP for discovering it.
+
+Where the New World differs from the rulebook on purpose, to send people to sea a little more: a new island is worth 2 VP instead of 1, and the home island has 8 to 12 tiles. With bots that nearly doubled the islands settled (0.6 to 1.05 per game with four players), and games did not get longer.
+
 Choices the rulebook leaves open, and what the game does:
 
-- The book says to rearrange a New World you do not like. The game keeps drawing until there are 3 to 5 islands, the largest has 9 to 16 tiles, and at most one is a single tile.
+- The book says to rearrange a New World you do not like. The game keeps drawing until there are 3 to 5 islands, the largest has 8 to 12 tiles, and at most one is a single tile.
 - "Any" border hex for the pirate and "any" desert for the robber are drawn at random.
 - The book's white is our green, as in the base game.
 

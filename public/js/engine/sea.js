@@ -77,7 +77,7 @@ const joins = (geo, i, hexes) => isLand(hexes[i].terrain) && geo.hexes[i].adj.so
 // What has to please here: a proper home island, something to discover, and not too many crumbs.
 function openWorld(sc, rng) {
   const w = sc.world, geo = geoFor('sea42'), bag = Object.entries(w.tiles).flatMap(([t, n]) => Array(n).fill(LETTER[t]));
-  const land = until([t => { const z = islands(geo, t).filter(i => i !== null), size = [...new Set(z)].map(i => z.filter(k => k === i).length).sort((a, b) => b - a); return size[0] >= 9 && size[0] <= 16 && size.length >= 3 && size.length <= 5 && size.filter(n => n === 1).length <= 1; }], () => shuffle(bag, rng).map(terrain => ({ terrain, number: null })));
+  const land = until([t => { const z = islands(geo, t).filter(i => i !== null), size = [...new Set(z)].map(i => z.filter(k => k === i).length).sort((a, b) => b - a); return size[0] >= w.home[0] && size[0] <= w.home[1] && size.length >= w.isles[0] && size.length <= w.isles[1] && size.filter(n => n === 1).length <= w.crumbs; }], () => shuffle(bag, rng).map(terrain => ({ terrain, number: null })));
   const hexes = until([t => redsApart(geo, t)], () => { const tokens = shuffle(w.tokens, rng); return land.map(h => ({ terrain: h.terrain, number: h.terrain === 'sea' ? null : tokens.pop() })); });
   return { name: 'sea42', geo, hexes, ports: [], portStack: shuffle(w.ports, rng) };
 }
@@ -110,8 +110,9 @@ export function movableShips(s, p) {
   if (!s.ships || s.phase !== 'main' || s.turn !== p || s.shipMoved) return [];
   return Object.keys(s.ships).map(Number).filter(e => sails(s, e, p) && s.ships[e].turn < s.turnNo && !pirateAt(s, e) && loose(s, p, e) && shipTargets(s, p, e).length);
 }
-export const pirateSpots = s => s.hexes.flatMap((h, i) => (h.terrain === 'sea' && i !== s.pirate ? [i] : []));
 export const shipOwnersAt = (s, hex) => [...new Set(geoOf(s).hexes[hex].edges.map(e => s.ships[e]?.p).filter(p => p !== undefined))];
+// Any other sea hex, except where somebody has a ship who paid to be spared (house rule "extortion").
+export const pirateSpots = s => s.hexes.flatMap((h, i) => (h.terrain === 'sea' && i !== s.pirate && !shipOwnersAt(s, i).some(p => s.spared.includes(p)) ? [i] : []));
 // New World: a harbour goes on any stretch of coast, one per corner.
 export const portSpots = s => { const geo = geoOf(s), used = new Set(s.ports.flatMap(({ edge }) => [geo.edges[edge].a, geo.edges[edge].b])); return geo.edges.map((_, i) => i).filter(e => coast(s, e) && !used.has(geo.edges[e].a) && !used.has(geo.edges[e].b)); };
 export const canExtend = (s, p) => legalRoads(s, p).length > 0 || (!!s.ships && legalShips(s, p).length > 0);

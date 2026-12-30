@@ -1,5 +1,5 @@
 // Physical cards: what they look like and how they fly.
-import { h, $, reduced } from './dom.js';
+import { h, $, reduced, uiScale } from './dom.js';
 import { url, has } from './assets.js';
 import { DEV } from '../flavour.js';
 import { FORTUNE } from '../engine/fortune.js';
@@ -35,7 +35,7 @@ export function fly({ from, to, face = null, back = 'resource', flip = false, de
   const a = centre(from), b = centre(to);
   if ([a.x, a.y, b.x, b.y].some(v => !Number.isFinite(v))) return Promise.resolve();
   const inner = h('div.flyer-in', face && h('div.side.front', card(face)), h('div.side.back', card(null, back)));
-  const el = h('div.flyer', { style: { width: size + 'px' } }, inner);
+  const el = h('div.flyer', { style: { width: size * uiScale() + 'px' } }, inner);
   $('#fx').append(el);
   const r0 = -14 + Math.random() * 28 + spin, r1 = -5 + Math.random() * 10, k = endSize / size, lift = Math.min(130, 40 + Math.abs(a.x - b.x) * 0.16);
   const T = (p, dy, r, s) => `translate(${p.x}px,${p.y + dy}px) translate(-50%,-50%) rotate(${r}deg) scale(${s})`;

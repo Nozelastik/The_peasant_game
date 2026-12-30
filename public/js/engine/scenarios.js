@@ -17,10 +17,14 @@ export const SCENARIOS = {
   world: {
     name: 'The New World',
     blurb: 'The open world. A new archipelago every game: settle where you like, sail where you like.',
-    points: 12, bonus: 1, robber: '12',
-    note: 'The first settlement on each island where you did not start is worth 1 VP more.',
+    // The rulebook gives 1 VP per new island. 2, as on the other maps, and a smaller home island make sailing worth it.
+    points: 12, bonus: 2, robber: '12',
+    note: 'The first settlement on each island where you did not start is worth 2 VP more.',
     // everything is drawn at random, and the players place the harbours
+    // home: smallest and largest size of the biggest island. The smaller it is, the sooner people have to sail.
+    // isles: how many islands. crumbs: how many of them may be a single tile.
     world: {
+      home: [8, 12], isles: [3, 5], crumbs: 1,
       tiles: { '.': 19, b: 4, w: 5, s: 5, h: 5, o: 4 },
       tokens: [2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 12],
       ports: ['wood', 'brick', 'sheep', 'wheat', 'ore', 'any', 'any', 'any', 'any', 'any'],

@@ -129,22 +129,30 @@ const REVENGE = {
 
 // What was chosen when the game was set up. Older saved games have no options: these are theirs.
 export const OPTIONS = { raid: false, fortune: true };
-// sea: which map of A Sailor's Tale is played. It is a game of its own: no house rules, no fortune cards, no expansion.
-export const cleanOptions = o => (typeof o?.sea === 'string' && isSea(o.sea) ? { raid: false, fortune: false, sea: o.sea } : { raid: o?.raid === true, fortune: o?.fortune !== false });
+// sea: which map of A Sailor's Tale is played. It is a game of its own: the four printed maps have official rules only, no
+// expansion anywhere. In the open world each of these house rules is a choice (house: { doubles: true, … }), and so are fortune
+// cards, which need the doubles. The desert rule is missing because that world has no desert.
+export const SEA_HOUSE = ['doubles', 'friendlyRobber', 'twelveIsTwo', 'roadAmendment', 'extortion', 'suburbs'];
+export const cleanOptions = o => {
+  if (typeof o?.sea !== 'string' || !isSea(o.sea)) return { raid: o?.raid === true, fortune: o?.fortune !== false };
+  if (!SCENARIOS[o.sea].world) return { raid: false, fortune: false, sea: o.sea };
+  const house = Object.fromEntries(SEA_HOUSE.map(k => [k, o.house?.[k] === true]));
+  return { raid: false, fortune: o.fortune === true && house.doubles, sea: o.sea, house };
+};
 // How many can play what was chosen.
 export const maxFor = o => (o?.sea ? SEA.players[1] : o?.raid ? 4 : MAX_PLAYERS);
 export const minFor = o => (o?.sea ? SEA.players[0] : 2);
 export const modeFor = (mode, o) => (o?.sea && SCENARIOS[o.sea].world ? 'knight' : mode);      // the open world is never printed anywhere
-const seaRules = (mode, id) => ({
+const seaRules = (mode, { sea: id, house, fortune }) => ({
   ...MODES[mode], start: null, terrain: null, numbers: null, ports: null, portSpots: null, big: null,
-  limits: { ...PEASANT.limits, ship: SEA.ships }, victoryPoints: SCENARIOS[id].points, house: Object.fromEntries(Object.keys(HOUSE).map(k => [k, false])), sea: SCENARIOS[id],
+  limits: { ...PEASANT.limits, ship: SEA.ships }, victoryPoints: SCENARIOS[id].points, house: { ...Object.fromEntries(Object.keys(HOUSE).map(k => [k, false])), ...house, fortune }, sea: SCENARIOS[id],
 });
 // Whether colours and houses are laid out by the map itself.
 export const drawnByLot = (mode, options) => !!rulesFor(mode, options).start;
 const made = {};
 export function rulesFor(mode, options, big = false) {
-  const o = cleanOptions(options), key = `${mode}.${o.raid}.${o.fortune}.${big}.${o.sea || ''}`;
-  if (!made[key] && o.sea) made[key] = seaRules(mode, o.sea);
+  const o = cleanOptions(options), key = `${mode}.${o.raid}.${o.fortune}.${big}.${o.sea || ''}.${SEA_HOUSE.map(k => +!!o.house?.[k]).join('')}`;
+  if (!made[key] && o.sea) made[key] = seaRules(mode, o);
   if (!made[key]) {
     const base = { ...MODES[mode], ...(big && MODES[mode].big) }, over = o.raid ? REVENGE : {};
     made[key] = { ...base, ...over, house: { ...base.house, fortune: base.house.fortune && o.fortune } };

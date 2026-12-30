@@ -61,8 +61,18 @@ export const SAIL = {
     'Once per turn you may move one ship: the last of a line that does not yet link two of your buildings. Not one you built this turn.',
     'On a 7 or with a Knight, move the robber or the pirate. The pirate stays at sea. He steals from somebody with a ship on his hex, and no ship can be built there, or moved there or away, while he is around.',
     'The gold river pays cards of your choice: 1 for a settlement, 2 for a city.',
-    'These are the official rules. The house rules and fortune cards of the base game are not used here.',
+    'A ship on the shore shows as a port in your colour, a ship on open water as a boat. The rules are the same for both.',
   ],
+  official: 'Official rules only. The house rules and fortune cards of the base game are not used here.',
+};
+// The house rules you can switch on or off in the New World: name, and what it does.
+export const HOUSE_RULES = {
+  doubles: ['Doubles', 'A double is rolled again. The third one in a turn pays nothing and costs everyone half their cards.'],
+  friendlyRobber: ['Polite robber', 'The first 7 of the game does not count: roll again.'],
+  twelveIsTwo: ['2 is also 12', 'Four players only: a 2 or a 12 pays both numbers.'],
+  roadAmendment: ['Second thoughts', 'After placement, everyone may move one road.'],
+  extortion: ['Extortion', 'Before moving the robber or the pirate, sell your mercy for a card.'],
+  suburbs: ['Suburbs', 'You may settle right next to your own cities, unless two of them already touch. Leaves less reason to sail.'],
 };
 export const devText = (rules, type) => (rules.raid && RAID.cards[type]) || (rules.sea && SAIL.cards[type]) || DEV[type].text;
 export const AWARD = { longestRoad: 'Longest Road', largestArmy: 'Largest Army' };

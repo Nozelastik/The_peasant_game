@@ -29,6 +29,10 @@ function table(game) {
   } });
 }
 
+// Laid out for a 1440 x 900 window. On anything bigger, everything grows with it.
+const grow = () => document.documentElement.style.setProperty('--ui', Math.max(1, Math.min(2.2, innerWidth / 1440, innerHeight / 900)).toFixed(3));
+addEventListener('resize', grow); grow();
+
 try { await loadAssets(); await document.fonts?.ready; title(); } catch (e) { console.error(e); app.textContent = 'The game could not load its artwork list. Run "npm run assets", then reload.'; }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   // Keep a copy of everything this page loaded, so one visit is enough to play offline later.

@@ -42,16 +42,42 @@ test('Knight mode shuffles inside the islands: same shapes, same tiles, same num
 test('the New World: always shuffled, a home island and at least two more, harbours placed in turn', () => {
   for (let seed = 1; seed < 40; seed++) {
     let s = start('world', 3 + seed % 2, 'peasant', seed); const g = geoOf(s), n = s.players.length; assert.equal(s.mode, 'knight');
-    const size = Object.values(s.zones.reduce((o, z) => (z === null ? o : { ...o, [z]: (o[z] || 0) + 1 }), {})).sort((a, b) => b - a); assert.ok(size[0] >= 9 && size[0] <= 16 && size.length >= 3); assert.equal(size.reduce((a, b) => a + b), 23);
+    const size = Object.values(s.zones.reduce((o, z) => (z === null ? o : { ...o, [z]: (o[z] || 0) + 1 }), {})).sort((a, b) => b - a); assert.ok(size[0] >= 8 && size[0] <= 12 && size.length >= 3); assert.equal(size.reduce((a, b) => a + b), 23);
     assert.equal(s.hexes[s.robber].number, 12); assert.ok(g.hexes[s.pirate].frame); assert.equal(s.phase, 'setupPort'); assert.equal(s.ports.length, 0);
     for (let k = 0; k < 10; k++) { assert.equal(s.turn, k % n); const v = R.viewFor(s, 0); assert.ok(v.nextPort && !v.portStack && v.portsLeft === 10 - k); const taken = s.ports[0]?.edge; if (k) no(s, s.turn, { type: 'placePort', at: taken }, /coast/); s = act(s, s.turn, autoAction(s, s.turn, seeded(k)), k); }
     assert.equal(s.phase, 'setupSettlement'); assert.equal(s.turn, 0); const ends = s.ports.flatMap(p => [g.edges[p.edge].a, g.edges[p.edge].b]); assert.equal(new Set(ends).size, 20); assert.equal(s.ports.filter(p => p.type === 'any').length, 5);
   }
 });
-test('3 or 4 players, official rules only', () => {
+test('3 or 4 players, official rules only on the printed maps', () => {
   assert.throws(() => start('shores', 2), /3 to 4/); assert.throws(() => start('shores', 5), /3 to 4/);
   assert.deepEqual(cleanOptions({ sea: 'shores', raid: true, fortune: true }), { raid: false, fortune: false, sea: 'shores' }); assert.deepEqual(cleanOptions({ sea: 'toString' }), { raid: false, fortune: true });
   assert.ok(Object.values(rulesFor('knight', { sea: 'world' }).house).every(x => x === false)); assert.ok(rulesFor('knight', {}).house.doubles);
+});
+const ALL = { doubles: true, friendlyRobber: true, twelveIsTwo: true, roadAmendment: true, extortion: true, suburbs: true };
+test('the New World: every house rule and the fortune cards can be switched on and off, the printed maps ignore them', () => {
+  const h = o => rulesFor('knight', { sea: 'world', ...o }).house;
+  assert.deepEqual(cleanOptions({ sea: 'world', raid: true, house: { doubles: true, desertGift: true, nonsense: 1 } }), { raid: false, fortune: false, sea: 'world', house: { ...Object.fromEntries(Object.keys(ALL).map(k => [k, false])), doubles: true } });
+  for (const k in ALL) { const on = h({ house: { [k]: true } }); assert.deepEqual(Object.keys(on).filter(x => on[x]), [k]); }
+  assert.ok(h({ fortune: true, house: ALL }).fortune); assert.ok(!h({ fortune: true, house: { ...ALL, doubles: false } }).fortune, 'fortune cards come from doubles'); assert.ok(!h({ house: ALL }).desertGift, 'there is no desert');
+  assert.ok(Object.values(rulesFor('knight', { sea: 'fog', fortune: true, house: ALL }).house).every(x => !x));
+});
+test('house rules at sea: paying buys off the robber and the pirate, the affair knows about both, the plague leaves island VP alone', () => {
+  let s = R.createGame({ mode: 'knight', options: { sea: 'world', fortune: true, house: ALL }, players: names(3) }, seeded(2)); const rng = seeded(3);
+  while (s.phase.startsWith('setup')) s = R.apply(s, s.turn, autoAction(s, s.turn, rng), rng).state; assert.equal(s.phase, 'amend'); while (s.phase === 'amend') s = act(s, s.turn, { type: 'keepRoads' });
+  Object.assign(s, { phase: 'robber', rolled: true, turn: 0 }); rich(s, 1, 1); const e = Object.keys(geoOf(s).edges).map(Number).find(x => coast(s, x) && s.roads[x] === undefined); s.ships = { [e]: { p: 1, turn: 1 } }; const wet = geoOf(s).edges[e].hexes.find(x => s.hexes[x].terrain === 'sea'); if (s.pirate === wet) s.pirate = s.hexes.length - 1;
+  assert.ok(R.pirateSpots(s).includes(wet)); s = act(s, 0, { type: 'extort', to: 1, want: 'ore' }); s = act(s, 1, { type: 'answerExtort', pay: true }); assert.ok(!R.pirateSpots(s).includes(wet)); no(s, 0, { type: 'movePirate', at: wet }, /paid you/);
+  s = act(s, 0, { type: 'movePirate', at: R.pirateSpots(s)[0] }); assert.equal(s.mover, 0); s.players[2].kept = [{ card: 'affair', ready: 0 }]; assert.ok(R.canBlackmail(s, 2));
+  const v = +Object.keys(s.buildings).find(x => s.buildings[x].p === 0); Object.assign(s, { phase: 'loseTown', todo: [], why: 'plague' }); s.players[0].tokens = 1; s.bonus[v] = 1; s = act(s, 0, { type: 'loseTown', at: v }); assert.equal(s.players[0].tokens, 1); assert.equal(s.bonus[v], undefined);
+});
+test('second thoughts: whoever only launched ships has no road to move and is skipped', () => {
+  for (let seed = 1; seed < 12; seed++) {
+    let s = R.createGame({ mode: 'knight', options: { sea: 'world', house: { roadAmendment: true } }, players: names(3) }, seeded(seed)); const rng = seeded(seed);
+    while (s.phase.startsWith('setup')) { const ships = s.phase === 'setupRoad' && s.turn !== 1 ? R.legalShips(s, s.turn) : []; s = R.apply(s, s.turn, ships.length ? { type: 'placeRoad', at: ships[0], ship: true } : autoAction(s, s.turn, rng), rng).state; }
+    const roads = [0, 1, 2].filter(p => Object.values(s.roads).includes(p)); for (const p of roads) { assert.equal(s.phase, 'amend'); assert.equal(s.turn, p); s = act(s, p, { type: 'keepRoads' }); } assert.equal(s.phase, 'roll'); assert.equal(s.turn, 0);
+  }
+});
+test('whole New Worlds with every house rule and fortune cards', () => {
+  for (const n of [3, 4]) for (let seed = 1; seed <= 12; seed++) { const s = playOut(n, seed, 'knight', { options: { sea: 'world', fortune: true, house: ALL }, onStep: t => { for (const r of RESOURCES) assert.equal(total(t)[r], 19); t.players.forEach((p, i) => { assert.equal(p.left.ship + Object.values(t.ships).filter(x => x.p === i).length, 15); assert.equal(p.left.road + Object.values(t.roads).filter(x => x === i).length, 15); }); } }); assert.equal(s.phase, 'over'); }
 });
 test('the start: on the big island where the book says so, and a coastal house may take a ship instead of a road', () => {
   let s = start('shores'); const away = corner(s, 1, 1, 0), coastal = corner(s, 3, 2, 5);

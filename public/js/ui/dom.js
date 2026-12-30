@@ -17,6 +17,8 @@ export function h(sel, props, ...kids) {
 }
 // Like replaceChildren, but skips null, false and undefined.
 export const fill = (el, ...kids) => el.replaceChildren(...kids.flat(3).filter(x => x !== null && x !== undefined && x !== false));
+// How much the panels are enlarged on a big screen, see main.js.
+export const uiScale = () => +document.documentElement.style.getPropertyValue('--ui') || 1;
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const store = {        // localStorage may be blocked; the game must not care

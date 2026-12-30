@@ -4,7 +4,7 @@ import { RESOURCES, COSTS } from '../engine/config.js';
 import * as R from '../engine/rules.js';
 import { geoOf } from '../engine/geometry.js';
 import { FORTUNE, CHOICES } from '../engine/fortune.js';
-import { h, fill, $, popup, closePopup, popupKey, popupOpen, toast, complain, sleep, reduced } from './dom.js';
+import { h, fill, $, popup, closePopup, popupKey, popupOpen, toast, complain, sleep, reduced, uiScale } from './dom.js';
 import { url, pieceIcon, paint } from './assets.js';
 import { card, miniCards, namedSheep, fly } from './cards.js';
 import { createBoard } from './board.js';
@@ -249,6 +249,7 @@ export function mountTable(app, game, { exit }) {
     const second = view.setupStep >= view.players.length;
     // the same step, done with the other thing: a ship for a road, the pirate for the robber
     const swap = (what, label) => h('button.link', { type: 'button', onclick: () => { prefer = what; mode = { forced: true, what, ids: OTHER[what]() }; picked = null; renderControls(); } }, label), can = what => sea && OTHER[what]().length > 0;
+    const squeeze = R.extortTargets(view).length > 0 && h('button.link', { type: 'button', onclick: extortPopup }, 'Extort someone first');
     const either = (road, ship) => (mode?.what === 'ship' ? [ship, can('road') && swap('road', 'A road instead')] : [road, can('ship') && swap('ship', 'A ship instead')]);
     return {
       setupPort: [cap(`${you}place this harbour: ${view.nextPort === 'any' ? '3:1' : `2:1 ${RES_NAME[view.nextPort]}`} (${view.portsLeft} left).`)],
@@ -256,7 +257,7 @@ export function mountTable(app, game, { exit }) {
       amend: [picked === null && mode?.from === undefined ? cap(`${you}you may move one of your roads.`) : 'Now choose where it goes.', mode?.from === undefined ? h('button.primary.skip', { type: 'button', onclick: () => act({ type: 'keepRoads' }) }, 'Skip, they are fine') : h('button.link', { type: 'button', onclick: () => { mode = null; picked = null; renderControls(); } }, 'Pick another road')],
       desertGift: [cap(`${you}take a resource from the desert.`)], pick: [cap(`${you}take ${view.picks} resources.`)], choice: [cap(`${you}yes or no?`)],
       loseRoad: [cap(`${you}choose the road you lose.`)], loseTown: [cap(`${you}choose what the plague takes.`)], promote: [cap(`${you}choose ${view.promotes > 1 ? 'two settlements' : 'one more settlement'} to promote.`)],
-      robber: sea ? (mode?.what === 'pirate' ? [cap(`${you}move the pirate.`), swap('hex', 'The robber instead')] : [cap(`${you}move the robber.`), swap('pirate', 'The pirate instead')]) : [cap(`${you}move the robber.`), R.extortTargets(view).length > 0 && h('button.link', { type: 'button', onclick: extortPopup }, 'Extort someone first')], steal: [cap(`${you}pick a card to steal.`)],
+      robber: sea ? (mode?.what === 'pirate' ? [cap(`${you}move the pirate.`), swap('hex', 'The robber instead'), squeeze] : [cap(`${you}move the robber.`), swap('pirate', 'The pirate instead'), squeeze]) : [cap(`${you}move the robber.`), squeeze], steal: [cap(`${you}pick a card to steal.`)],
       freeRoads: [...either(`Place a free road (${view.freeRoads} left).`, `Place a free ship (${view.freeRoads} left).`), h('button.link', { type: 'button', onclick: () => act({ type: 'finishRoads' }) }, 'Stop building')], main: [R.secondHalf(view) ? cap(`${you}you act second: build, or trade with the bank.`) : cap(`${you}build, trade${raids && R.knightsOf(view, view.me).some(v => R.canAct(view, view.me, v)) ? ', use a knight' : ''} or end your turn.`), R.chasers(view, view.me).length > 0 && h('button.link', { type: 'button', onclick: () => chasePopup(R.chasers(view, view.me)[0]) }, 'Chase the robber away')],
     }[view.phase];
   }
@@ -310,7 +311,7 @@ export function mountTable(app, game, { exit }) {
     if (mode.promote) { action = { type: 'promote', at: id }; yes = 'Promote it'; }
     if (mode.lose) { action = { type: view.phase, at: id }; text = what === 'road' ? 'Lose this road?' : view.buildings[id].type === 'city' ? 'Turn this city back into a settlement?' : 'Lose this settlement?'; yes = 'So be it'; }
     if (view.phase === 'setupRoad' && what === 'ship') { action.ship = true; text = 'Launch a ship here?'; }
-    if (what === 'ship') yes = 'Launch';
+    if (what === 'ship') { yes = 'Launch'; if (R.coastal(view, id)) { text = 'Build a port here? It counts as a ship.'; yes = 'Build it'; } }
     if (mode.sail) { action = { type: 'moveShip', from: mode.from, to: id }; text = 'Move your ship here?'; yes = 'Set sail'; extra = null; }
     if (what === 'port') { action = { type: 'placePort', at: id }; text = 'Put this harbour here?'; yes = 'Put it here'; }
     if (what === 'pirate') { const who = [...new Set(geoOf(view).hexes[id].edges.map(e => view.ships[e]?.p).filter(p => p !== undefined))].map(name); text = 'Send the pirate here?'; yes = 'Send him'; action = { type: 'movePirate', at: id }; extra = h('span.small', who.length ? `Ships here: ${who.join(', ')}` : 'No ships here.'); }
@@ -323,10 +324,10 @@ export function mountTable(app, game, { exit }) {
   }
   function placeConfirm() {
     if (picked === null || !mode) return;
-    const host = el.boardHost.parentElement.getBoundingClientRect(), p = board.pointOf(mode.what, picked), w = el.confirm.offsetWidth, hh = el.confirm.offsetHeight;
-    const above = p.y - host.y > hh + 80, lift = ['road', 'port'].includes(mode.what) ? 34 : 62;
-    el.confirm.style.left = Math.max(6, Math.min(host.width - w - 6, p.x - host.x - w / 2)) + 'px';
-    el.confirm.style.top = Math.max(6, Math.min(host.height - hh - 6, above ? p.y - host.y - hh - lift : p.y - host.y + 46)) + 'px';
+    const host = el.boardHost.parentElement.getBoundingClientRect(), p = board.pointOf(mode.what, picked), ui = uiScale(), w = el.confirm.offsetWidth * ui, hh = el.confirm.offsetHeight * ui;
+    const above = p.y - host.y > hh + 80, lift = ui * (['road', 'port'].includes(mode.what) ? 34 : 62);
+    el.confirm.style.left = Math.max(6, Math.min(host.width - w - 6, p.x - host.x - w / 2)) / ui + 'px';
+    el.confirm.style.top = Math.max(6, Math.min(host.height - hh - 6, above ? p.y - host.y - hh - lift : p.y - host.y + 46 * ui)) / ui + 'px';
   }
 
   /* ---------- popups ---------- */
@@ -440,7 +441,7 @@ export function mountTable(app, game, { exit }) {
     let to = null, want = null;
     const targets = R.extortTargets(view), body = h('div.popup-body');
     const draw = () => {
-      fill(body, h('p', 'Ask for one card. If they pay, the robber cannot go on any hex they live on this time. If they refuse, do your worst. One demand per person, and once you have made one, the desert is closed to you this time.'),
+      fill(body, h('p', sea ? 'Ask for one card. If they pay, neither the robber nor the pirate can go near their buildings and ships this time. If they refuse, do your worst. One demand per person.' : 'Ask for one card. If they pay, the robber cannot go on any hex they live on this time. If they refuse, do your worst. One demand per person, and once you have made one, the desert is closed to you this time.'),
         h('div.people', targets.map(i => h('button.person', { type: 'button', 'aria-pressed': String(to === i), style: paint(view.players[i].colour), onclick: () => { to = i; draw(); } }, h('img.face', { src: url(`players/${view.players[i].colour}`), alt: '' }), h('b', view.players[i].name), h('span', `${view.players[i].resCount} card${view.players[i].resCount > 1 ? 's' : ''}`)))),
         h('div.picker.one', RESOURCES.map(r => h('button.pickcard', { type: 'button', 'aria-label': r, 'aria-pressed': String(want === r), onclick: () => { want = r; draw(); } }, card(r)))));
       const b = $('.popup .primary'); if (b) b.disabled = to === null || !want;
@@ -485,7 +486,7 @@ export function mountTable(app, game, { exit }) {
   }
   let hushed = null;                                     // "not now" for this robber move
   function blackmailSlips() {
-    const when = `${view.mover}.${view.robber}`; if (hushed === when) return [];
+    const when = `${view.mover}.${view.robber}.${view.pirate}`; if (hushed === when) return [];
     const who = game.kind === 'local' ? view.players.map((_, i) => i) : [view.me];
     // on a shared screen anyone may speak up, so look at everybody's kept cards; the rest comes from what is on screen
     const seen = game.kind === 'local' ? { ...view, players: view.players.map((p, i) => ({ ...p, kept: game.state.players[i].kept })) } : view;
@@ -496,7 +497,7 @@ export function mountTable(app, game, { exit }) {
     const x = view.extort, me = view.me, local = game.kind === 'local'; if (!x) return null;
     const thief = view.players[view.turn].name, target = view.players[x.to], mineToAnswer = x.to === me, one = miniCards({ [x.want]: 1 });
     const pays = h('button.primary', { type: 'button', disabled: mineToAnswer && !view.players[me].res[x.want], onclick: () => act({ type: 'answerExtort', pay: true }, x.to) }, 'Pay'), no = h('button.plain', { type: 'button', onclick: () => act({ type: 'answerExtort', pay: false }, x.to) }, 'Refuse');
-    if (mineToAnswer) return h('div.slip', h('h3', `${thief} wants paying`), h('div.deal', h('div', h('small', 'You give'), one), h('div', h('small', 'You get'), 'No robber on your land this time')), !view.players[me].res[x.want] && h('p.small', `You have no ${RES_NAME[x.want]}.`), h('div.row', pays, no));
+    if (mineToAnswer) return h('div.slip', h('h3', `${thief} wants paying`), h('div.deal', h('div', h('small', 'You give'), one), h('div', h('small', 'You get'), sea ? 'No robber and no pirate this time' : 'No robber on your land this time')), !view.players[me].res[x.want] && h('p.small', `You have no ${RES_NAME[x.want]}.`), h('div.row', pays, no));
     if (view.turn === me) return h('div.slip', h('h3', 'Your demand'), h('div.deal', h('div', h('small', `From ${target.name}`), one)), local ? h('div.row', h('small', `${target.name}:`), pays, no) : h('p.small', `Waiting for ${target.name}…`), h('div.row', h('button.plain', { type: 'button', onclick: () => act({ type: 'dropExtort' }) }, 'Withdraw it')));
     return null;
   }
@@ -542,14 +543,14 @@ export function mountTable(app, game, { exit }) {
   const sure = (title, text, label, fn) => popup({ title, body: h('p', text), actions: [{ label, primary: true, onclick: fn }, { label: 'Cancel' }] });
   function help() {
     const line = (n, c) => h('li', h('b', n), miniCards(c));
-    const own = ['A double is rolled again. The third double in one turn pays nothing and costs everyone half their cards.', 'The first 7 of the game does not count: roll again.', view.players.length === 4 && 'With four players, 2 and 12 are the same number.', !rules.start && 'After placement, everyone may move one road, or leave them be.', 'Before moving the robber, you may extort: one card, and he stays off that player\'s land. After that you cannot use the desert.', 'Send the robber to the desert and you take any one resource instead of stealing.', 'You may settle right next to your own cities, unless two of your cities already touch.', rules.house.fortune && 'Any double also makes you draw a fortune card, before you roll again. Not on the third double. Three kinds stay in your hand until you use them.', 'The winner names a sheep.'].filter(Boolean);
+    const on = rules.house, own = [on.doubles && 'A double is rolled again. The third double in one turn pays nothing and costs everyone half their cards.', on.friendlyRobber && 'The first 7 of the game does not count: roll again.', R.twoIsTwelve(view) && 'With four players, 2 and 12 are the same number.', on.roadAmendment && !rules.start && 'After placement, everyone may move one road, or leave them be.', on.extortion && (sea ? 'Before moving the robber or the pirate, you may extort: one card, and neither of them goes near that player.' : 'Before moving the robber, you may extort: one card, and he stays off that player\'s land. After that you cannot use the desert.'), on.desertGift && 'Send the robber to the desert and you take any one resource instead of stealing.', on.suburbs && 'You may settle right next to your own cities, unless two of your cities already touch.', on.fortune && 'Any double also makes you draw a fortune card, before you roll again. Not on the third double. Three kinds stay in your hand until you use them.', 'The winner names a sheep.'].filter(Boolean);
     popup({ title: 'How to play', kind: 'help', body: [h('p', `Be the first to ${rules.victoryPoints} VP on your own turn. A settlement is 1, a city 2, Longest Road ${raids ? '2, a medal 1' : 'and Largest Army 2 each'}, and some cards hide 1.`),
-      sea && [h('h3', `A Sailor's Tale: ${rules.sea.name}`), h('p', rules.sea.note), h('ul.rules', SAIL.rules.map(x => h('li', x)))],
+      sea && [h('h3', `A Sailor's Tale: ${rules.sea.name}`), h('p', rules.sea.note), h('ul.rules', SAIL.rules.map(x => h('li', x))), !rules.sea.world && h('p', SAIL.official)],
       raids && [h('h3', RAID.name), h('ul.rules', RAID.rules(rules).map(x => (Array.isArray(x) ? h('ul.rules', x.map(y => h('li', y))) : h('li', x))))],
       h('p', 'Roll. Every hex with that number pays the settlements (1) and cities (2) on its corners. Then build and trade as you like.'), h('ul.costs', line('Road', COSTS.road), sea && line('Ship', COSTS.ship), line('Settlement', COSTS.settlement), line('City', COSTS.city), line('Development card', COSTS.dev), raids && line('Recruit a knight, or train one', COSTS.knight), raids && line('Feed a knight', COSTS.wake)),
       h('p', 'Settlements must be at least two edges apart and touch your own road. On a 7, anyone holding more than 7 cards discards half, and the robber moves: he blocks his hex and steals a card.'),
       view.pair && [h('h3', 'Five or six players'), h('ul.rules', ['Two people act in every turn. The one marked 1 rolls and plays as usual. Then the one marked 2, the third to his left, takes his half.', 'In the second half there are no dice and no trades with others. The bank and the harbours still trade, and you may build, buy a card and play one.', 'Then both markers move one place to the left.', view.idle && `Nobody plays ${view.idle}. The two empty houses stay where they are: they block the corners around them, and earn nothing.`].filter(Boolean).map(x => h('li', x)))],
-      h('p', 'The bank swaps 4 alike for 1. A building on a harbour gets you 3 for 1, or 2 for 1 of the resource named there.'), !sea && [h('h3', 'House rules'), h('ul.rules', own.map(x => h('li', x)))], h('p', 'Drag to move the map, scroll or pinch to zoom.')], actions: [{ label: 'Close', primary: true }] });
+      h('p', 'The bank swaps 4 alike for 1. A building on a harbour gets you 3 for 1, or 2 for 1 of the resource named there.'), (!sea || rules.sea.world) && [h('h3', 'House rules'), h('ul.rules', own.map(x => h('li', x)))], h('p', 'Drag to move the map, scroll or pinch to zoom.')], actions: [{ label: 'Close', primary: true }] });
   }
 
   /* ---------- online extras ---------- */

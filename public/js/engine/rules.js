@@ -10,6 +10,7 @@ import { FORTUNE, CHOICES } from './fortune.js';
 import { geoFor, geoOf, otherEnd } from './geometry.js';
 import { seaBoard, seaCorner, onLand, isLand, zoneAt, legalShips, movableShips, shipTargets, pirateSpots, shipOwnersAt, portSpots, canExtend, hiddenNear } from './sea.js';
 export { legalShips, movableShips, shipTargets, pirateSpots, portSpots, canExtend, zoneAt };
+export { coast as coastal } from './sea.js';
 
 export class RuleError extends Error {}
 const must = (ok, msg) => { if (!ok) throw new RuleError(msg); };
@@ -507,8 +508,9 @@ const DEV = {
 };
 
 function nextAmend({ s, p, emit }) {
-  if (p + 1 === s.players.length) return startTurn(s, 0, emit);
-  s.turn = p + 1; emit({ t: 'amendTurn', p: s.turn });
+  const at = s.players.findIndex((_, i) => i > p && Object.values(s.roads).includes(i));      // at sea somebody may have started with ships only
+  if (at < 0) return startTurn(s, 0, emit);
+  s.turn = at; s.phase = 'amend'; emit({ t: 'amendTurn', p: at });
 }
 // Works through the steps of a fortune card (see fortune.js), stopping whenever the player must choose.
 function proceed(ctx) {
@@ -530,7 +532,7 @@ function proceed(ctx) {
     if (what === 'pick') { s.picks = Math.min(x, count(s.bank)); if (s.picks) { s.phase = 'pick'; return; } }
     if (what === 'loseRoad' && Object.values(s.roads).includes(p)) { s.phase = 'loseRoad'; return; }
     if (what === 'loseTown' && plagueSpots(s, p).length) { s.phase = 'loseTown'; return; }
-    if (what === 'freeRoad' && legalRoads(s, p).length) { s.freeRoads = x; s.phase = 'freeRoads'; return; }
+    if (what === 'freeRoad' && canExtend(s, p)) { s.freeRoads = x; s.phase = 'freeRoads'; return; }
     if (what === 'choice') { s.phase = 'choice'; return; }
     if (what === 'promote') { s.promotes = x; s.phase = 'promote'; return; }
     if (what === 'robber') { callRobber(ctx); return; }
@@ -655,8 +657,7 @@ const ACTIONS = {
     const order = setupOrder(s.players.length);
     if (s.setupStep === order.length) {
       if (!house(s, 'roadAmendment')) return startTurn(s, 0, emit);
-      s.turn = 0; s.phase = 'amend';
-      return emit({ t: 'amendTurn', p: 0 });
+      return nextAmend({ s, p: -1, emit });
     }
     s.turn = order[s.setupStep]; s.phase = 'setupSettlement';
     emit({ t: 'setupTurn', p: s.turn });
@@ -741,9 +742,10 @@ const ACTIONS = {
   movePirate: { phases: ['robber'], run(ctx, a) {
     const { s, p, emit } = ctx;
     must(s.ships, 'There is no pirate in this game.');
-    must(pirateSpots(s).includes(a.at), 'The pirate must move to a different hex of sea.');
+    must(a.at !== s.pirate && s.hexes[a.at]?.terrain === 'sea', 'The pirate must move to a different hex of sea.');
+    must(pirateSpots(s).includes(a.at), 'Somebody there paid you to stay away.');
     emit({ t: 'pirate', p, from: s.pirate, to: a.at });
-    s.pirate = a.at; s.thief = 'pirate';
+    s.pirate = a.at; s.thief = 'pirate'; s.extort = null; s.mover = p;
     if (robberVictims(s, p).length) { s.phase = 'steal'; return; }
     emit({ t: 'noSteal', p }); afterRobber(ctx);
   } },
@@ -817,7 +819,7 @@ const ACTIONS = {
     const { s, p, me, emit } = ctx;
     must(plagueSpots(s, p).includes(a.at), 'Choose one of the marked buildings.');
     const was = s.buildings[a.at].type; me.left[was]++;
-    if (was === 'city') { s.buildings[a.at] = { p, type: 'settlement' }; me.left.settlement--; } else delete s.buildings[a.at];
+    if (was === 'city') { s.buildings[a.at] = { p, type: 'settlement' }; me.left.settlement--; } else { delete s.buildings[a.at]; if (s.bonus) delete s.bonus[a.at]; }      // VP for discovering an island are yours to keep
     emit({ t: 'townLost', p, at: a.at, was }); updateLongestRoad(s, emit);
     proceed(ctx);
   } },
