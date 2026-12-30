@@ -113,8 +113,11 @@ export function movableShips(s, p) {
 export const shipOwnersAt = (s, hex) => [...new Set(geoOf(s).hexes[hex].edges.map(e => s.ships[e]?.p).filter(p => p !== undefined))];
 // Any other sea hex, except where somebody has a ship who paid to be spared (house rule "extortion").
 export const pirateSpots = s => s.hexes.flatMap((h, i) => (h.terrain === 'sea' && i !== s.pirate && !shipOwnersAt(s, i).some(p => s.spared.includes(p)) ? [i] : []));
-// New World: a harbour goes on any stretch of coast, one per corner.
-export const portSpots = s => { const geo = geoOf(s), used = new Set(s.ports.flatMap(({ edge }) => [geo.edges[edge].a, geo.edges[edge].b])); return geo.edges.map((_, i) => i).filter(e => coast(s, e) && !used.has(geo.edges[e].a) && !used.has(geo.edges[e].b)); };
+// New World: a harbour goes on any stretch of coast, one per corner. And, as on all the printed maps, one per hex of sea, as long
+// as there is a choice.
+export const portSpots = s => { const free = openCoast(s), busy = s.ports.map(({ edge }) => seaBy(s, edge)), own = free.filter(e => !busy.includes(seaBy(s, e))); return own.length ? own : free; };
+const seaBy = (s, e) => geoOf(s).edges[e].hexes.find(h => s.hexes[h].terrain === 'sea');
+const openCoast = s => { const geo = geoOf(s), used = new Set(s.ports.flatMap(({ edge }) => [geo.edges[edge].a, geo.edges[edge].b])); return geo.edges.map((_, i) => i).filter(e => coast(s, e) && !used.has(geo.edges[e].a) && !used.has(geo.edges[e].b)); };
 export const canExtend = (s, p) => legalRoads(s, p).length > 0 || (!!s.ships && legalShips(s, p).length > 0);
 export const hiddenNear = (s, e) => { const geo = geoOf(s); return [...new Set([geo.edges[e].a, geo.edges[e].b].flatMap(v => geo.vertices[v].hexes))].filter(h => s.hexes[h].terrain === 'fog'); };
 export { otherEnd };

@@ -165,18 +165,20 @@ const pieces = {
 };
 // shadow and ripples lie on the water, under the piers
 const wake = svg(150, 150, `<ellipse cx="78" cy="128" rx="66" ry="13" fill="#0c2428" opacity=".5"/>` + path('M16 126q12-6 22 0M112 132q12-6 24 0', 'none', '#a9cabb', 3), 'overflow="visible"');
-// A trader with one large sail. The middle of the sail stays empty: the game puts 3:1 or a resource there.
-const boat = svg(150, 150, ''
+// A trader with one large sail and a pennant. The middle of the sail stays empty: the game puts 3:1 or a resource there.
+const boat = cut(150, 174, '0 -24 150 174', ''
   + path('M8 92Q40 84 78 85Q118 84 142 76Q132 94 92 101Q42 106 8 92Z', '#3b2613', INK, 4)
   + path('M8 92Q42 106 92 101Q132 94 142 76Q139 110 114 124L42 127Q14 117 8 92Z', '#8a5c33', INK, 4.2)
   + path('M92 101Q132 94 142 76Q139 110 114 124L88 125.5Q96 113 92 101Z', '#5e3c1f', INK, 3)
   + path('M13 105Q48 117 90 111M20 116Q50 124 88 119M97 109Q124 103 138 92M96 118Q118 113 131 104', 'none', INK, 2.2)
   + path('M10 94Q44 108 92 103Q130 95 141 79', 'none', '#c79a62', 3)
-  + path('M72 90V-2h7V90Z', '#6b4524', INK, 3) + path('M12 14Q74 4 138 9L138 15Q74 10 12 21Z', '#7a5230', INK, 3)
-  + path('M18 20Q74 11 132 15Q147 46 133 82Q76 97 20 86Q4 52 18 20Z', '#f3e8c8', INK, 4)
-  + path('M112 14.5Q132 15 132 15Q147 46 133 82Q120 86 104 88Q124 50 112 14.5Z', '#d8c799', 'none', 0) + path('M18 20Q4 52 20 86Q26 87.5 34 88.5Q18 52 28 18.5Z', '#fff9e4', 'none', 0)
-  + path('M18 20Q74 11 132 15Q147 46 133 82Q76 97 20 86Q4 52 18 20Z', 'none', INK, 4)
-  + path('M20 86L16 95M133 82L138 80', 'none', INK, 2.4), 'overflow="visible"');
+  // the sail is seen a little from the side: tall on the left, lower on the right
+  + path('M70 92V-17h7V92Z', '#6b4524', INK, 3) + path('M77-17L104-10L94-4.5L103 2L77-1Z', '#a32a22', INK, 3) + path('M9 7Q72 10 139 25V31Q72 17 9 14.5Z', '#7a5230', INK, 3)
+  + path('M16 14Q76 15 132 29Q141 54 128 79Q78 97 19 91Q1 52 16 14Z', '#f1e5c3', INK, 4)
+  + path('M108 22.5Q120 25.5 132 29Q141 54 128 79Q116 83.5 103 86.8Q122 52 108 22.5Z', '#d3c191', 'none', 0) + path('M16 14Q1 52 19 91Q27 91.8 36 92Q18 52 28 14.6Z', '#fffaea', 'none', 0)
+  + path('M52 15.8Q46 54 56 92M88 19.6Q93 54 86 90', 'none', '#a8956a', 1.6, 'opacity=".45"')
+  + path('M16 14Q76 15 132 29Q141 54 128 79Q78 97 19 91Q1 52 16 14Z', 'none', INK, 4)
+  + path('M19 91L15 98M128 79L138 80', 'none', INK, 2.4));
 
 /* ---------- peasants, 120 x 120 ---------- */
 const hats = [

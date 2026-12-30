@@ -23,8 +23,8 @@ const TRAYS = { base: [5.335, 3.08, 6.16], big: [6.85, 3.95, 7.9], sea35: [6.4, 
 const WATER = 11;           // how far below the land the ships float
 
 export function createBoard(host, view) {
-  const GEO = geoOf(view), [TH, TW, TM] = TRAYS[view.map || 'base'], W = TM * U, H = TH * U * TILT;
-  host.innerHTML = `<svg class="board" data-map="${view.map || 'base'}" viewBox="${-W} ${-H - 43} ${2 * W} ${2 * H + 108}" role="group" aria-label="The island">
+  const GEO = geoOf(view), [TH, TW, TM] = TRAYS[view.map || 'base'], W = TM * U, H = TH * U * TILT, AIR = view.map === 'big' ? 34 : 0;      // AIR: room for the ribbon above the highest boats
+  host.innerHTML = `<svg class="board" data-map="${view.map || 'base'}" viewBox="${-W} ${-H - 43 - AIR} ${2 * W} ${2 * H + 108 + AIR}" role="group" aria-label="The island">
     <defs>
       <clipPath id="tileclip"><polygon points="${pts(hexPts(1))}"/></clipPath>
       <pattern id="seapat" width="900" height="560" patternUnits="userSpaceOnUse"><image href="${url('board/sea')}" width="900" height="560" preserveAspectRatio="none"/></pattern>
@@ -67,24 +67,23 @@ export function createBoard(host, view) {
   const wetFoot = ([x, y]) => reach(x, y) > 1.12 && [0, 5, 10, 15, 20].every(t => reach(x, y + DROP - t) > 1.1);
   // Points along one side of a tile: `out` over the water, `along` the coast (-0.5 to 0.5 is corner to corner).
   const side = e => { const g = GEO.edges[e], h = GEO.hexes[g.hexes.find(x => !wet(x))], a = GEO.vertices[g.a], b = GEO.vertices[g.b]; return (out, along) => [X(g.x + ((g.x - h.x) / 0.866) * out + (b.x - a.x) * along), Y(g.y + ((g.y - h.y) / 0.866) * out + (b.y - a.y) * along) + 2]; };
-  // Where each trader lies: straight in front of his harbour, or a little aside or closer if somebody is already there.
+  // Every trader lies straight in front of his harbour, at sea in the middle of the hex, so the coasts around it stay free.
   let traders = [];
-  const box = (x, y, k) => [x - 45 * k, y - 61 * k, x + 45 * k, y + 17 * k], clash = (p, q) => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
-  const BERTHS = [[0, 0.8, 1], [0, 0.68, 1], [0.2, 0.8, 1], [-0.2, 0.8, 1], [0.24, 0.62, 0.9], [-0.24, 0.62, 0.9], [0.3, 0.55, 0.8], [-0.3, 0.55, 0.8], [0.3, 0.48, 0.72], [-0.3, 0.48, 0.72], [0, 0.45, 0.72]];
-  const moor = ports => ports.reduce((done, port) => {
-    const spots = BERTHS.map(([along, out, k]) => { const [x, y] = side(port.edge)(out, along), size = k * (sea ? 0.88 : 1); return { ...port, along, out, k: size, x, y: y + WATER, box: box(x, y + WATER, size) }; });
-    return [...done, spots.find(t => !done.some(o => clash(o.box, t.box))) || spots.at(-1)];
-  }, []);
+  const moor = ports => ports.map(port => { const out = sea ? 0.866 : 0.8, [x, y] = side(port.edge)(out, 0), g = GEO.edges[port.edge], down = g.y - GEO.hexes[g.hexes.find(h => !wet(h))].y; return { ...port, x, y: y + WATER + (sea ? 3 : 0), k: sea ? 0.82 : 0.94, end: down > 0.1 ? 0.57 : down < -0.1 ? 0.43 : sea ? 0.5 : 0.42 }; });
   // A flat wooden floor at the height of the land: its shadow on the water, posts, the sides that face you, and the boards.
-  function platform(floor, { posts, boards, paint }) {
+  // posts: where they stand. A third value makes one stick out above the floor, as at the end of a real jetty.
+  function platform(floor, { posts, boards, paint, slim }) {
     const area = floor.reduce((t, [x, y], i) => { const [u, v] = floor[(i + 1) % floor.length]; return t + x * v - u * y; }, 0), T = 6.5;
     const sides = floor.map((q, i) => [q, floor[(i + 1) % floor.length]]).filter(([q, r]) => (area > 0 ? q[0] - r[0] : r[0] - q[0]) > 0.5).sort((m, n) => m[0][1] + m[1][1] - n[0][1] - n[1][1]);
     const face = ([q, r]) => { const [m, n] = q[0] < r[0] ? [q, r] : [r, q]; return `<polygon points="${pts([m, n, [n[0], n[1] + T], [m[0], m[1] + T]])}" fill="${n[1] > m[1] + 2 ? '#8a6138' : n[1] < m[1] - 2 ? '#553820' : '#6d4a29'}" stroke="#1d1712" stroke-width="2.2" stroke-linejoin="round"/>`; };
-    const post = ([x, y]) => `<ellipse cx="${x}" cy="${y + DROP}" rx="8" ry="3.2" fill="none" stroke="#b7d6c8" stroke-width="1.7" opacity=".55"/><path d="M${x} ${y + 2}V${y + DROP}" stroke="#1d1712" stroke-width="7.4" stroke-linecap="round"/><path d="M${x - 0.7} ${y + 2}V${y + DROP - 0.6}" stroke="#87603a" stroke-width="3.6" stroke-linecap="round"/><path d="M${x + 1.5} ${y + 4}V${y + DROP - 1}" stroke="#4c321b" stroke-width="1.5"/>`;
+    const front = ([x, y]) => sides.some(([[a, b], [c, d]]) => { const k = ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1); return k > -0.08 && k < 1.08 && Math.hypot(a + (c - a) * k - x, b + (d - b) * k - y) < 3; });
+    const ring = ([x, y]) => `<ellipse cx="${x}" cy="${y + DROP}" rx="8" ry="3.2" fill="none" stroke="#b7d6c8" stroke-width="1.7" opacity=".55"/>`;
+    const post = ([x, y], top) => `<path d="M${x} ${y + top}V${y + DROP}" stroke="#1d1712" stroke-width="${slim ? 6 : 7.2}" stroke-linecap="round"/><path d="M${x - 0.6} ${y + top}V${y + DROP - 0.6}" stroke="#87603a" stroke-width="${slim ? 2.8 : 3.6}" stroke-linecap="round"/><path d="M${x + 1.3} ${y + top + 2}V${y + DROP - 1}" stroke="#4c321b" stroke-width="1.3"/>${top < 0 ? `<ellipse cx="${x - 0.3}" cy="${y + top}" rx="2" ry="1.2" fill="#d9b27c"/>` : ''}`;
     const line = ([p, q], c, w, o = 1) => `<path d="M${p[0]} ${p[1]}L${q[0]} ${q[1]}" stroke="${c}" stroke-width="${w}" opacity="${o}"/>`;
-    return `<polygon points="${pts(floor.map(([x, y]) => [x + 4, y + DROP]))}" fill="#0c2428" opacity=".38"/>${posts.filter(wetFoot).sort((a, b) => a[1] - b[1]).map(post).join('')}${sides.map(face).join('')}
+    const stand = posts.filter(wetFoot).sort((a, b) => a[1] - b[1]), near = stand.filter(q => q[2] && front(q)), far = stand.filter(q => !near.includes(q));
+    return `<polygon points="${pts(floor.map(([x, y]) => [x + 4, y + DROP]))}" fill="#0c2428" opacity=".38"/>${stand.map(ring).join('')}${far.map(q => post(q, q[2] ? -6 : 2)).join('')}${sides.map(face).join('')}
       <polygon points="${pts(floor)}" fill="#b98f5b" stroke="#1d1712" stroke-width="2.4" stroke-linejoin="round"/>${paint ? `<polygon points="${pts(paint)}" fill="var(--c)"/><polygon points="${pts(paint)}" fill="none" stroke="var(--c-dark)" stroke-width="1.6"/>` : ''}
-      ${boards.map(b => line(b, paint ? 'var(--c-dark)' : '#1d1712', paint ? 2.3 : 1.5, paint ? 1 : 0.55)).join('')}${sides.map(m => line(m, '#ecca94', 1.5, 0.65)).join('')}`;
+      ${boards.map(b => line(b, paint ? 'var(--c-dark)' : '#1d1712', paint ? 2.3 : 1.5, paint ? 1 : 0.5)).join('')}${sides.map(m => line(m, '#ecca94', 1.5, 0.65)).join('')}${near.map(q => post(q, -6)).join('')}`;
   }
 
   /* ----- the land: redrawn only when a tile is turned over or a harbour is placed ----- */
@@ -101,10 +100,12 @@ export function createBoard(host, view) {
   // of it. What he takes is on his sail: 3:1, or the one resource he gives 2 for 1 for.
   const wood = [];
   traders = moor(view.ports);
-  for (const { edge, type, along: m, out, k: size, x, y } of traders) {
-    const a = side(edge), q = 0.125, w = 0.075, end = out - 0.33 * size, any = type === 'any', boards = [-0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4].map(k => [a(0, k), a(q, k)]).concat([0.19, 0.26, 0.33, 0.4].filter(k => k < end - 0.03).map(k => [a(k, m - w), a(k, m + w)]));
-    wood.push([platform([a(-0.03, -0.5), a(q, -0.5), a(q, m - w), a(end, m - w), a(end, m + w), a(q, m + w), a(q, 0.5), a(-0.03, 0.5)], { boards, posts: [a(q, -0.46), a(q, m - 0.18), a(q, m + 0.18), a(q, 0.46), a(end - 0.02, m - w), a(end - 0.02, m + w)] }), Y(GEO.edges[edge].y)]);
-    wood.push([`<g class="port" transform="translate(${x} ${y}) scale(${size})"><title>${any ? 'Harbour: trade any 3 alike for 1' : `Harbour: trade 2 ${RES_NAME[type]} for 1`}</title><image href="${url('ports/wake')}" x="-46" y="-66" width="92" height="92"/><image href="${url('ports/boat')}" x="-46" y="-66" width="92" height="92"/>${any ? '<text y="-26" text-anchor="middle" class="port-label">3:1</text>' : `<image href="${url('cards/' + type)}" x="-32" y="-62" width="64" height="52"/>`}</g>`, y]);
+  for (const { edge, type, k, x, y, end } of traders) {
+    // the quay hugs the coast like a piece of a ring, so its ends are cut at the angle of the corner
+    const a = side(edge), up = end === 0.43, q = 0.15, w = 0.08, head = (o, k) => [...a(o, k), 1], tip = o => 0.5 + 0.577 * o, any = type === 'any', boards = [-0.45, -0.35, -0.25, -0.15, -0.05, 0.05, 0.15, 0.25, 0.35, 0.45].map(k => [a(0, k), a(q, k * (1 + 1.1 * q))]).concat([0.2, 0.27, 0.34, 0.41, 0.48].filter(k => k < end - 0.03).map(k => [a(k, -w), a(k, w)]));
+    wood.push([platform([a(-0.03, -tip(-0.03)), a(q, -tip(q)), a(q, -w), a(end, -w), a(end, w), a(q, w), a(q, tip(q)), a(-0.03, tip(-0.03))], { boards, posts: [...(up ? [] : [a(q - 0.01, -tip(q) + 0.05), a(q - 0.01, -0.28), a(q - 0.01, 0.28), a(q - 0.01, tip(q) - 0.05)]), head(end - 0.02, -w), head(end - 0.02, w)] }), Y(GEO.edges[edge].y)]);
+    // the sail is seen a little from the side: its left edge is nearer
+    wood.push([`<g class="port" transform="translate(${x} ${y}) scale(${k})"><title>${any ? 'Harbour: trade any 3 alike for 1' : `Harbour: trade 2 ${RES_NAME[type]} for 1`}</title><image href="${url('ports/wake')}" x="-46" y="-66" width="92" height="92"/><image href="${url('ports/boat')}" x="-46" y="-80.7" width="92" height="106.7"/><g transform="translate(-2 -34) matrix(.92 .02 0 1 0 0)">${any ? '<text y="10" text-anchor="middle" class="port-label">3:1</text>' : `<image href="${url('cards/' + type)}" x="-31" y="-25" width="62" height="50"/>`}</g></g>`, y]);
   }
   L('land').innerHTML = s; s = '';
   L('piers').querySelectorAll('.harbour').forEach(e => e.remove());
@@ -172,13 +173,11 @@ export function createBoard(host, view) {
     return [X(g.x + (coastal ? (g.x - h.x) * k : 0)), Y(g.y + (coastal ? (g.y - h.y) * k : 0)) + WATER];
   }
   // On the shore a ship is drawn as a pier with planks in its owner's colour. On open water it is a boat.
-  // It keeps clear of the trading harbours: further along the shore, or shorter, if one is in the way.
-  const PIER = 0.1, PLACES = [0.44, 0.36, 0.28, 0.22].flatMap(end => [0, 0.14, -0.14, 0.26, -0.26, 0.34, -0.34].map(along => [along, end]));
+  // It stands in the middle of its coast. With a trading harbour there it takes the place of the jetty that leads to the
+  // trader; next to one it is shorter, so that nothing overlaps.
   function pierMarkup(e, from = -0.06) {
-    const a = side(e), here = traders.find(t => t.edge === e), w = PIER, r = 0.028;
-    const hits = ([m, end]) => { const p = [[0.06, -w], [0.06, w], [end, -w], [end, w], [end, 0], [end / 2, -w], [end / 2, w]].map(([o, k]) => a(o, m + k)); return (here && Math.abs(m - here.along) < w + 0.1 ? 9 : 0) + traders.reduce((n, t) => n + p.filter(([x, y]) => clash([x - 2, y - 2, x + 2, y + 10], t.box)).length, 0); };
-    const [m, end] = PLACES.find(q => !hits(q)) || PLACES.slice().sort((p, q) => hits(p) - hits(q))[0], b = (o, k) => a(o, m + k);
-    return platform([b(from, -w), b(end, -w), b(end, w), b(from, w)], { posts: [b(end / 2, -w + 0.01), b(end / 2, w - 0.01), b(end - 0.02, -w + 0.01), b(end - 0.02, w - 0.01)], boards: [0.09, 0.16, 0.23, 0.3, 0.37].filter(k => k < end - 0.05).map(k => [b(k, r - w), b(k, w - r)]), paint: [b(from, r - w), b(end - r, r - w), b(end - r, w - r), b(from, w - r)] });
+    const g = GEO.edges[e], a = side(e), own = traders.find(t => t.edge === e), beside = traders.some(t => GEO.edges[t.edge].hexes.some(h => wet(h) && g.hexes.includes(h))), end = own ? own.end : beside ? 0.27 : 0.42, w = 0.1, r = 0.026;
+    return platform([a(from, -w), a(end, -w), a(end, w), a(from, w)], { slim: true, posts: [...(end > 0.35 ? [a(0.2, -w + 0.012), a(0.2, w - 0.012)] : []), [...a(end - 0.02, -w), 1], [...a(end - 0.02, w), 1]], boards: [0.09, 0.16, 0.23, 0.3, 0.37, 0.44].filter(k => k < end - 0.05).map(k => [a(k, r - w), a(k, w - r)]), paint: [a(from, r - w), a(end - r, r - w), a(end - r, w - r), a(from, w - r)] });
   }
   function shipMarkup(e, colour, from) {
     if (GEO.edges[e].hexes.some(h => !wet(h))) return pierMarkup(e, from);

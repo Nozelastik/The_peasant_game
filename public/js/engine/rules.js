@@ -631,7 +631,7 @@ function flee(s, to, emit) {
 const ACTIONS = {
   // New World: before anything else, the harbours. Each player in turn puts the next one on a coast.
   placePort: { phases: ['setupPort'], run({ s, p, emit }, a) {
-    must(portSpots(s).includes(a.at), 'A harbour needs a coast, and no other harbour at either corner.');
+    must(portSpots(s).includes(a.at), 'A harbour needs a coast, no other harbour at either corner, and a hex of sea to itself.');
     const type = s.portStack.pop();
     s.ports.push({ edge: a.at, type }); emit({ t: 'port', p, at: a.at, type });
     if (s.portStack.length && portSpots(s).length) { s.turn = next(s, p); return; }

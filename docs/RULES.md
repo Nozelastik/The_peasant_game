@@ -126,6 +126,7 @@ Choices the rulebook leaves open, and what the game does:
 
 - The book says to rearrange a New World you do not like. The game keeps drawing until there are 3 to 5 islands, the largest has 8 to 12 tiles, and at most one is a single tile.
 - "Any" border hex for the pirate and "any" desert for the robber are drawn at random.
+- In the New World the players place the harbours, one per corner as the book says, and one per hex of sea, which holds on every printed map too.
 - The book's white is our green, as in the base game.
 
 The book's scenarios 5 to 8 (The Forgotten Tribe, Cloth for Catan, The Pirate Islands, The Wonders of Catan) are not in the game yet.
