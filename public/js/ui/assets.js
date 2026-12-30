@@ -28,5 +28,6 @@ export const pieceIcon = (kind, colour, w, h) => { const s = pieceSVG(kind, colo
 export const PAINT = {
   red: ['#a32a22', '#cf6357', '#641712'], blue: ['#2f5b86', '#6592bb', '#1a3653'],
   orange: ['#d56a1e', '#f5a45f', '#83390a'], green: ['#4d7a3a', '#86b067', '#2b4a1f'],
+  white: ['#ded5bf', '#fffdf4', '#8f8672'], purple: ['#6b4590', '#a883cb', '#3b2453'],
 };
-export const paint = c => ({ '--c': PAINT[c][0], '--c-lit': PAINT[c][1], '--c-dark': PAINT[c][2] });
+export const paint = c => ({ '--c': PAINT[c][0], '--c-lit': PAINT[c][1], '--c-dark': PAINT[c][2], '--c-ink': c === 'white' ? '#1d1712' : '#fff6dc' });      // --c-ink: text on that colour

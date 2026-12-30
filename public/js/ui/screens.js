@@ -1,7 +1,7 @@
 // Everything before the game: title, proclamation, setup, lobby.
 import { h, fill, $, sleep, reduced, store, complain, toast, popup } from './dom.js';
 import { url, paint } from './assets.js';
-import { MODES, COLOURS, MAX_PLAYERS, cleanOptions } from '../engine/config.js';
+import { MODES, MAX_PLAYERS, coloursFor, maxFor, cleanOptions } from '../engine/config.js';
 import { NARRATION, NARRATION_AT, NARRATION_PACE, DEFAULT_NAMES, DEFAULT_ROOM, RAID } from '../flavour.js';
 import { music, stopNow, proclaim, duck, soundOn, setSound } from './sound.js';
 import { LocalGame, savedLocal } from '../net/local.js';
@@ -36,7 +36,7 @@ export function setupScreen(app, { start, back, code }) {
   const memo = store.get('tpg.setup') || {};
   let tab = code ? 'join' : 'create', where = memo.where || 'online', count = Math.min(memo.count || 4, MAX_PLAYERS);
   const names = Array.from({ length: MAX_PLAYERS }, (_, i) => memo.names?.[i] || DEFAULT_NAMES[i]);
-  let online = { name: memo.name || '', room: memo.room || DEFAULT_ROOM, max: Math.min(memo.max || MAX_PLAYERS, MAX_PLAYERS), mode: memo.mode || 'peasant', hide: memo.hide !== false, ...cleanOptions(memo) };
+  let online = { name: memo.name || '', room: memo.room || DEFAULT_ROOM, max: Math.min(memo.max || 4, MAX_PLAYERS), mode: memo.mode || 'peasant', hide: memo.hide !== false, ...cleanOptions(memo) };
   const save = () => store.set('tpg.setup', { ...online, where, count, names });
   const body = h('div.sheet-body');
   const field = (label, input, note) => h('label.field', h('span', label), input, note && h('small', note));
@@ -49,17 +49,18 @@ export function setupScreen(app, { start, back, code }) {
     if (tab === 'create') {
       kids.push(choice('Where', where, [['online', 'Online', 'Friends join with a code'], ['local', 'One screen', 'Pass and play, works offline']], v => { where = v; }));
       if (where === 'online') kids.push(field('Your name', input('name', 20, { placeholder: DEFAULT_NAMES[0], autocomplete: 'nickname' })), field('Room name', input('room', 30)));
-      kids.push(field(where === 'online' ? 'Maximum number of players' : 'Number of players', h('div.numbers', { role: 'radiogroup', 'aria-label': 'Players' }, Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => i + 2).map(n => h('label', h('input', { type: 'radio', name: 'n', checked: n === (where === 'online' ? online.max : count), onchange: () => { if (where === 'online') online.max = n; else count = n; save(); draw(); } }), h('span', String(n)))))));
-      if (where === 'local') kids.push(h('div.names', Array.from({ length: count }, (_, i) => h('label', MODES[online.mode].start ? h('span.anyface', String(i + 1)) : h('img', { src: url(`players/${COLOURS[i]}`), alt: '' }), h('input', { type: 'text', maxLength: 20, value: names[i], 'aria-label': `Name of player ${i + 1}`, oninput: e => { names[i] = e.target.value; } })))));
+      const many = where === 'online' ? online.max : count, faces = coloursFor(many);
+      kids.push(field(where === 'online' ? 'Maximum number of players' : 'Number of players', h('div.numbers', { role: 'radiogroup', 'aria-label': 'Players' }, Array.from({ length: maxFor(online) - 1 }, (_, i) => i + 2).map(n => h('label', h('input', { type: 'radio', name: 'n', checked: n === many, onchange: () => { if (where === 'online') online.max = n; else count = n; save(); draw(); } }), h('span', String(n))))), many > 4 && 'A bigger island, and two people act in every turn: the second builds and trades with the bank only.'));
+      if (where === 'local') kids.push(h('div.names', Array.from({ length: count }, (_, i) => h('label', MODES[online.mode].start ? h('span.anyface', String(i + 1)) : h('img', { src: url(`players/${faces[i]}`), alt: '' }), h('input', { type: 'text', maxLength: 20, value: names[i], 'aria-label': `Name of player ${i + 1}`, oninput: e => { names[i] = e.target.value; } })))));
       kids.push(choice('Game mode', online.mode, Object.entries(MODES).map(([k, m]) => [k, m.name, m.blurb]), v => { online.mode = v; }));
       // the expansion is easier to learn without fortune cards, so choosing it switches them off; you can switch them back on
-      kids.push(choice('Expansion', online.raid, [[false, 'Base game', 'No knights on the board, no attacks.'], [true, RAID.name, RAID.blurb]], v => { online.raid = v; online.fortune = !v; }));
+      kids.push(choice('Expansion', online.raid, [[false, 'Base game', 'No knights on the board, no attacks.'], [true, RAID.name, `${RAID.blurb} 2 to 4 players.`]], v => { online.raid = v; online.fortune = !v; online.max = Math.min(online.max, maxFor(online)); count = Math.min(count, maxFor(online)); }));
       kids.push(choice('Fortune cards', online.fortune, [[true, 'With fortune cards', 'Roll a double, draw a card: good or bad.'], [false, 'Without', online.raid ? 'Easier for your first games with the expansion.' : 'Doubles are simply rolled again.']], v => { online.fortune = v; }));
       if (where === 'local') kids.push(h('label.check', h('input', { type: 'checkbox', checked: online.hide, onchange: e => { online.hide = e.target.checked; save(); } }), 'Hide the cards when the screen changes hands'));
       const go = h('button.primary.huge', { type: 'button', onclick: () => busyRun(go, async () => {
         save();
         if (where === 'online') { const g = await createRoom({ name: online.name.trim() || DEFAULT_NAMES[0], roomName: online.room, mode: online.mode, options: cleanOptions(online), max: online.max }); return start(g); }
-        const list = names.slice(0, count).map((n, i) => ({ name: n.trim() || DEFAULT_NAMES[i], colour: COLOURS[i] }));
+        const list = names.slice(0, count).map((n, i) => ({ name: n.trim() || DEFAULT_NAMES[i], colour: faces[i] }));
         if (new Set(list.map(p => p.name.toLowerCase())).size < count) throw new Error('Two peasants share a name. Change one.');
         const begin = () => start(new LocalGame({ setup: { mode: online.mode, options: cleanOptions(online), players: list, hideHands: online.hide } }));
         if (!savedLocal()) return begin();
@@ -98,7 +99,7 @@ export function lobbyScreen(app, game, { play, leave }) {
       h('p.small', h('b', room.options.raid ? RAID.name : 'Base game'), room.options.raid ? `: ${RAID.blurb} ` : ', ', room.options.fortune ? (room.options.raid ? 'With fortune cards.' : 'with fortune cards.') : (room.options.raid ? 'Without fortune cards.' : 'without fortune cards.')),
       h('div.codebox', h('span', 'Join code'), h('strong', room.code), h('button.plain', { type: 'button', onclick: () => copy(link, 'Invitation link copied.') }, 'Copy the invitation link')),
       h('ul.seats', room.players.map(p => h('li' + (p.online ? '' : '.away'), { style: MODES[room.mode].start ? {} : paint(p.colour) }, MODES[room.mode].start ? h('span.anyface.face', '?') : h('img.face', { src: url(`players/${p.colour}`), alt: p.colour }), h('b', p.name), h('span', [p.id === room.host && 'Host', !p.online ? 'Wandered off' : p.ready ? 'Ready' : 'Not ready'].filter(Boolean).join(', ')))), Array.from({ length: room.max - room.players.length }, () => h('li.free', h('span', 'An empty stool')))),
-      me && !MODES[room.mode].start && h('div.colours', { role: 'group', 'aria-label': 'Your colour' }, COLOURS.map(c => { const taken = room.players.some(p => p !== me && p.colour === c); return h('button', { type: 'button', disabled: taken, title: taken ? 'Taken' : c, 'aria-label': c, 'aria-pressed': String(me.colour === c), style: paint(c), onclick: () => game.send({ type: 'colour', colour: c }) }); })),
+      me && !MODES[room.mode].start && h('div.colours', { role: 'group', 'aria-label': 'Your colour' }, coloursFor(room.max).map(c => { const taken = room.players.some(p => p !== me && p.colour === c); return h('button', { type: 'button', disabled: taken, title: taken ? 'Taken' : c, 'aria-label': c, 'aria-pressed': String(me.colour === c), style: paint(c), onclick: () => game.send({ type: 'colour', colour: c }) }); })),
       h('div.popup-actions', h('button' + (me?.ready ? '.plain' : '.primary'), { type: 'button', onclick: () => game.send({ type: 'ready', ready: !me.ready }) }, me?.ready ? 'Wait, not ready' : 'I am ready'),
         host && h('button.primary', { type: 'button', disabled: !all, onclick: () => game.send({ type: 'start' }) }, 'Start the game'), h('button.plain', { type: 'button', onclick: leave }, 'Leave the room')),
       h('p.small', host ? (all ? MODES[room.mode].start ? 'Colours and turn order are drawn by lot when you start.' : 'Turn order is drawn by lot when you start.' : 'You can start once at least two peasants are here and everyone is ready.') : 'The host starts the game once everyone is ready.'));

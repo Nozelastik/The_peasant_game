@@ -1,6 +1,6 @@
 // Draws the island. A flat hex map, tilted: x stays, y is squashed, height goes up.
 // That gives depth while every tile stays readable and every click lands true.
-import { GEO } from '../engine/geometry.js';
+import { geoOf } from '../engine/geometry.js';
 import { RES_NAME } from '../flavour.js';
 import { twoIsTwelve } from '../engine/rules.js';
 import { url, has, pieceSVG, paint } from './assets.js';
@@ -17,8 +17,12 @@ const SIDE = { wood: '#1c2d19', sheep: '#566a2b', wheat: '#87611c', brick: '#5f2
 const RANK = ['', 'I', 'II', 'III'];
 const SPOT = { settlement: 'corner', city: 'settlement', road: 'edge', hex: 'land', knight: 'corner', wake: 'knight', move: 'corner' };
 
+// The wooden tray: half its height, half its width along the top, half its width in the middle.
+const TRAYS = { base: [5.335, 3.08, 6.16], big: [6.85, 3.95, 7.9] };
+
 export function createBoard(host, view) {
-  host.innerHTML = `<svg class="board" viewBox="-616 -470 1232 962" role="group" aria-label="The island">
+  const GEO = geoOf(view), [TH, TW, TM] = TRAYS[view.map || 'base'], W = TM * U, H = TH * U * TILT;
+  host.innerHTML = `<svg class="board" data-map="${view.map || 'base'}" viewBox="${-W} ${-H - 43} ${2 * W} ${2 * H + 108}" role="group" aria-label="The island">
     <defs>
       <clipPath id="tileclip"><polygon points="${pts(hexPts(1))}"/></clipPath>
       <pattern id="seapat" width="900" height="560" patternUnits="userSpaceOnUse"><image href="${url('board/sea')}" width="900" height="560" preserveAspectRatio="none"/></pattern>
@@ -34,9 +38,9 @@ export function createBoard(host, view) {
 
   /* ----- things that never move ----- */
   // A thick wooden tray, filled with sea right up to the edge.
-  const R6 = 6.16, WALL = 44, frame = r => Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i; return [Math.cos(a) * r * U, Math.sin(a) * r * U * TILT]; });
-  const fo = frame(R6 + 0.27), low = [fo[0], fo[1], fo[2], fo[3]].map(([x, y]) => [x, y + WALL]), P = l => `points="${pts(l)}"`;
-  let s = `<clipPath id="tray"><polygon ${P(frame(R6))}/></clipPath>
+  const WALL = 44, frame = (g = 0) => [[TM + g, 0], [TW + g / 2, TH + g * 0.866], [-TW - g / 2, TH + g * 0.866], [-TM - g, 0], [-TW - g / 2, -TH - g * 0.866], [TW + g / 2, -TH - g * 0.866]].map(([x, y]) => [x * U, y * U * TILT]);
+  const fo = frame(0.27), low = [fo[0], fo[1], fo[2], fo[3]].map(([x, y]) => [x, y + WALL]), P = l => `points="${pts(l)}"`;
+  let s = `<clipPath id="tray"><polygon ${P(frame())}/></clipPath>
     <polygon ${P(fo.map(([x, y]) => [x + 8, y + WALL + 18]))} fill="#000" opacity=".55" filter="url(#soft)"/>
     <polygon ${P([fo[3], ...low.slice().reverse(), fo[0]])} fill="url(#framepat)" stroke="#1d1712" stroke-width="4" stroke-linejoin="round"/>
     <polygon ${P([fo[3], ...low.slice().reverse(), fo[0]])} fill="#1d0f06" opacity=".55"/>
@@ -45,9 +49,9 @@ export function createBoard(host, view) {
     <polygon ${P(fo)} fill="url(#framepat)" stroke="#1d1712" stroke-width="4" stroke-linejoin="round"/>
     <polyline ${P([fo[3], fo[4], fo[5], fo[0]])} fill="none" stroke="#e0b27a" stroke-width="3.5" opacity=".55" stroke-linejoin="round" transform="translate(0 4)"/>
     <polyline ${P([fo[0], fo[1], fo[2], fo[3]])} fill="none" stroke="#e0b27a" stroke-width="3" opacity=".4" stroke-linejoin="round" transform="translate(0 -4)"/>
-    ${fo.map((q, i) => { const n = fo[(i + 1) % 6], k = frame(R6)[i]; return `<path d="M${q[0]} ${q[1]}L${k[0]} ${k[1]}" stroke="#1d1712" stroke-width="2.5" opacity=".75"/>` + [0.33, 0.67].map(m => { const x = q[0] + (n[0] - q[0]) * m, y = q[1] + (n[1] - q[1]) * m; return `<circle cx="${x * 0.979}" cy="${y * 0.979}" r="5" fill="#4c5254" stroke="#1d1712" stroke-width="2"/><circle cx="${x * 0.979 - 1.5}" cy="${y * 0.979 - 1.5}" r="1.5" fill="#c3c8c4"/>`; }).join(''); }).join('')}
-    <g clip-path="url(#tray)"><polygon ${P(frame(R6))} fill="url(#seapat)"/><polygon ${P(frame(R6))} fill="none" stroke="#0a2226" stroke-width="26" opacity=".38" filter="url(#soft2)"/></g>
-    <polygon ${P(frame(R6))} fill="none" stroke="#1d1712" stroke-width="5" stroke-linejoin="round"/>`;
+    ${fo.map((q, i) => { const n = fo[(i + 1) % 6], k = frame()[i]; return `<path d="M${q[0]} ${q[1]}L${k[0]} ${k[1]}" stroke="#1d1712" stroke-width="2.5" opacity=".75"/>` + [0.33, 0.67].map(m => { const x = q[0] + (n[0] - q[0]) * m, y = q[1] + (n[1] - q[1]) * m; return `<circle cx="${x * 0.979}" cy="${y * 0.979}" r="5" fill="#4c5254" stroke="#1d1712" stroke-width="2"/><circle cx="${x * 0.979 - 1.5}" cy="${y * 0.979 - 1.5}" r="1.5" fill="#c3c8c4"/>`; }).join(''); }).join('')}
+    <g clip-path="url(#tray)"><polygon ${P(frame())} fill="url(#seapat)"/><polygon ${P(frame())} fill="none" stroke="#0a2226" stroke-width="26" opacity=".38" filter="url(#soft2)"/></g>
+    <polygon ${P(frame())} fill="none" stroke="#1d1712" stroke-width="5" stroke-linejoin="round"/>`;
   const at = (i, inner, dy = 0) => `<g transform="translate(${X(GEO.hexes[i].x)} ${Y(GEO.hexes[i].y) + dy})">${inner}</g>`;
   const each = (inner, dy) => GEO.hexes.map((_, i) => at(i, inner, dy)).join('');
   s += `<g filter="url(#soft2)" opacity=".5">${each(`<polygon points="${pts(hexPts(1.16))}" fill="#08191c"/>`, BASE + 12)}</g>`;
@@ -127,7 +131,7 @@ export function createBoard(host, view) {
   function insertPiece(el, y) { el.dataset.y = y; const after = [...L('pieces').children].find(c => +c.dataset.y > y); L('pieces').insertBefore(el, after || null); }
 
   function render(v, quiet) {
-    const colour = p => v.players[p].colour;
+    const colour = p => (p < 0 ? v.idle : v.players[p].colour);      // -1: an empty house, see layOut in rules.js
     svg.querySelectorAll('[data-land]').forEach(e => e.classList.toggle('dry', v.droughts.some(d => d.res === e.dataset.land)));
     for (const [at, b] of builds) if (!v.buildings[at]) { b.el.remove(); builds.delete(at); }        // taken by the plague
     for (const [e, el] of roads) if (v.roads[e] === undefined) { el.remove(); roads.delete(e); }      // moved, or lost
@@ -204,7 +208,7 @@ export function createBoard(host, view) {
   let drawn = { z, tx, ty }, held = null, tick = 0, rest = 0;    // drawn = camera of the finished picture, held = the same plus its place on the screen
   const fingers = new Map(); let pinch = 0;
   const screen = () => held?.m || svg.getScreenCTM();
-  const clampCam = () => { const m = 640 * z, n = 480 * z; tx = Math.max(-m, Math.min(m, tx)); ty = Math.max(-n, Math.min(n, ty)); };
+  const clampCam = () => { const m = (W + 24) * z, n = (H + 53) * z; tx = Math.max(-m, Math.min(m, tx)); ty = Math.max(-n, Math.min(n, ty)); };
   const redraw = () => { clearTimeout(rest); cancelAnimationFrame(tick); tick = 0; held = null; svg.style.transform = svg.style.willChange = ''; clampCam(); drawn = { z, tx, ty }; cam.setAttribute('transform', `translate(${tx} ${ty}) scale(${z})`); onmove(); };
   const stretch = () => { tick = 0; const k = z / held.z, u = held.m.a; svg.style.transform = `translate(${(tx - held.tx * k) * u}px, ${(ty - held.ty * k) * u}px) scale(${k})`; onmove(); };
   const setCam = () => {

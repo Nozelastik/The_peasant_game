@@ -1,5 +1,5 @@
-import { RESOURCES, COSTS } from '../public/js/engine/config.js';
-import { GEO } from '../public/js/engine/geometry.js';
+import { RESOURCES, COSTS, COLOURS } from '../public/js/engine/config.js';
+import { GEO, geoOf } from '../public/js/engine/geometry.js';
 import * as R from '../public/js/engine/rules.js';
 import { autoAction, mustAct, cornerValue } from '../public/js/engine/auto.js';
 
@@ -7,7 +7,7 @@ export function seeded(seed) {           // mulberry32: repeatable dice for test
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-export const names = n => Array.from({ length: n }, (_, i) => ({ name: `P${i}`, colour: ['red', 'blue', 'orange', 'green'][i] }));
+export const names = n => Array.from({ length: n }, (_, i) => ({ name: `P${i}`, colour: COLOURS[i] }));
 // Rule tests run on one known island, with players placing their own pieces. Pass a mode for the real thing.
 const LAND = ['wood5', 'sheep2', 'wheat6', 'brick3', 'wood8', 'ore10', 'sheep9', 'wood12', 'wheat11', 'brick4', 'desert', 'ore8', 'sheep10', 'wheat9', 'wood4', 'ore5', 'sheep6', 'wheat3', 'brick11'];
 export function newGame(n = 3, seed = 1, mode, options) {
@@ -35,7 +35,7 @@ function knightAction(s, p, me, rng, style) {
   if (away > (brawl ? 1 : 3)) for (const from of R.knightsOf(s, p)) {
     const to = R.knightMoves(s, p, from), push = to.filter(v => s.knights[v]); if (!to.length) continue;
     if (push.length && rng() < (brawl ? 1 : 0.5)) return { type: 'moveKnight', from, to: push[0] };
-    const cut = to.find(v => !s.knights[v] && s.players.some((_, i) => i !== p && GEO.vertices[v].edges.filter(e => s.roads[e] === i).length === 2)); if (cut !== undefined && rng() < 0.5) return { type: 'moveKnight', from, to: cut };
+    const cut = to.find(v => !s.knights[v] && s.players.some((_, i) => i !== p && geoOf(s).vertices[v].edges.filter(e => s.roads[e] === i).length === 2)); if (cut !== undefined && rng() < 0.5) return { type: 'moveKnight', from, to: cut };
     if (rng() < (brawl ? 0.4 : 0.05)) return { type: 'moveKnight', from, to: to[Math.floor(rng() * to.length)] };
   }
   return null;
@@ -85,4 +85,4 @@ export function playOut(n, seed, mode, { onStep, maxTurns = 1000, options, style
   }
   return s;
 }
-export { RESOURCES, COSTS, GEO, R, mustAct, autoAction };
+export { RESOURCES, COSTS, GEO, geoOf, R, mustAct, autoAction };

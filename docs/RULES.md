@@ -10,7 +10,7 @@ Two things differ from the rulebook, to make the colours more even:
 
 Two more choices at setup, on top of either mode: with or without **The King's Revenge** (the expansion, below), and with or without **fortune cards**. Choosing the expansion switches fortune cards off, but you can switch them back on.
 
-Both play to 12 VP with 2 to 4 players (13 with the expansion). Victory Point cards never show in anyone's VP count, including your own, until the game ends. They still count: reach 12 with them on your turn and you win.
+Both play to 12 VP with 2 to 6 players (13 with the expansion, which is for 2 to 4). Victory Point cards never show in anyone's VP count, including your own, until the game ends. They still count: reach 12 with them on your turn and you win.
 
 ## House rules
 
@@ -28,6 +28,17 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 | Suburbs | You may settle right next to your own city. If the suburb becomes a city, the linked cities can no longer have suburbs and follow the normal distance rule |
 | Fortune | **Any double: whoever rolled it draws one card**, after the hexes have paid and before rolling again. Nobody else draws, and cards cannot be bought. The third double draws nothing: it already costs everyone half their cards |
 | The sheep | The winner names a sheep card. She travels between hands in every later game, and only whoever holds her sees her name. Online names are shared by everyone on your site; pass and play names stay on that device. The newest 19 are in play |
+
+## Five or six players
+
+Only when 5 or 6 people play. With 2 to 4 nothing changes. The source is the official French 5-6 extension (2025).
+
+- **Island:** 30 hexes and 11 harbours. The Peasant map is the printed one, houses included. The Knight map is shuffled.
+- **Players:** white and purple join. With 5, the houses of the missing colour stay on the board. They block the corners around them and earn nothing.
+- **Cards:** 34 development cards (20 knights, 5 victory points, 3 of each other kind) and 24 of each resource.
+- **Turns:** two people act in each. Player 1 rolls and plays as usual, trades included. Then player 2, the third to his left, may build, buy a card, play a card and trade with the bank or a harbour, but not with people. Then both markers move one seat to the left.
+- **House rules** all apply except "2 and 12", which was meant for 4 players: the big map already has two 2s and two 12s.
+- Fortune cards are optional as always. The turns they count are whole turns, both halves together.
 
 ## The King's Revenge
 

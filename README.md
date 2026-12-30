@@ -1,6 +1,6 @@
 # The Peasant Game
 
-A browser board game for 2 to 4 players: online rooms with a join code, or pass and play on one screen. With an optional expansion, The King's Revenge: knights defend the island together, block roads and push each other around, and the weakest defender loses a city.
+A browser board game for 2 to 6 players: online rooms with a join code, or pass and play on one screen. With an optional expansion, The King's Revenge: knights defend the island together, block roads and push each other around, and the weakest defender loses a city.
 
 | I want to… | Read |
 |---|---|
@@ -52,6 +52,6 @@ The server decides everything online. Browsers send intentions, the server check
 
 - **The beginner setup is even, but only as far as bots can tell.** The rulebook's numbers favoured red (32 to 36% of 4-player games), so two pairs were swapped, see [docs/RULES.md](docs/RULES.md). Since then, over 3,000 games with each of two kinds of bot: red 24 and 27%, orange 25 and 28%, green 24 and 25%, blue 27 and 20%. With three players, where red sits out, every colour wins 29 to 38%. Knight mode came out at 23 to 27% per seat.
 - **The expansion was balanced with bots, not people.** With them a game takes about as long as without it (18 to 20 rounds with four on the beginner map), the island holds about 8 attacks in 10, and a player who never defends wins less often than the others (18 to 20% against about 27%). A bot that picks fights all the time wins 11 to 14%. When everybody does, a game takes about 5 rounds longer. Bots hardly use knights to block and never bluff or gang up; people will. The dials are in `REVENGE` in `config.js`.
-- The limit of 4 players is `MAX_PLAYERS` in `config.js`. Bank and deck sizes for 5 and 6 are still there, but the table layout is now tuned for 4.
+- **The official map for 5 and 6 is not even.** In 250 bot games with 6, purple won 27% and green 11% (17% would be fair). It is the printed set-up, so it was left alone. The bots are simple; treat these as rough figures.
 - Anyone with the room code can claim the seat of a player who is offline by typing that name. That is what makes reconnecting from another device easy; it assumes friends.
 - Offline play has sound effects but no music.

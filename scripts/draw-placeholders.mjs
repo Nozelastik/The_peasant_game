@@ -169,7 +169,7 @@ const hats = [
   c => path('M30 46L34 14L88 14L92 46Q60 36 30 46Z', c, INK, 4) + path('M32 34q28-8 58 0', 'none', INK, 3),
   c => path('M22 50Q14 16 44 20Q58 2 76 18Q106 14 98 50Q60 32 22 50Z', c, INK, 4),
 ];
-const hexes = { red: '#a32a22', blue: '#2f5b86', orange: '#d56a1e', green: '#4d7a3a' };
+const hexes = { red: '#a32a22', blue: '#2f5b86', orange: '#d56a1e', green: '#4d7a3a', white: '#ded5bf', purple: '#6b4590' };
 const peasant = (c, i) => svg(120, 120, `<path d="M16 120Q20 92 60 92T104 120Z" fill="${c}" stroke="${INK}" stroke-width="4"/>` + path(blob(60, 66, 34, 36, 12, 0.03), P(['#e0ac84', '#c98d64', '#b0754c', '#8a5a3a']), INK, 4) + eye(47, 62, [8, 6, 9, 6, 7, 5][i]) + eye(74, 64, [6, 9, 5, 7, 5, 9][i]) + path('M60 64q14 12-2 15', 'none', INK, 3.5) + path(['M44 88q16 8 30-2', 'M46 90q14-8 28 0', 'M46 86h28', 'M44 86q16 14 32 0z', 'M48 90q8-6 24-4', 'M46 86q14 10 28 0'][i], i === 3 ? '#4a1512' : 'none', INK, 3.5) + (i === 1 || i === 4 ? path('M36 76q24 6 48 0q2 28-24 30q-26-2-24-30M46 88q14 6 28 0', '#6b4524', INK, 3, 'fill-rule="evenodd"') : '') + (i === 5 ? `<circle cx="42" cy="82" r="3.5" fill="#6b2d1d"/>` : '') + hats[i](c));
 
 /* ---------- dice, tokens, surfaces ---------- */

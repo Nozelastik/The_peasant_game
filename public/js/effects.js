@@ -37,7 +37,7 @@ export const BEFORE = {
 // Runs after the board is redrawn.
 export const AFTER = {
   start(e, t) { t.banner('Claim your ground', null); },
-  turn(e, t) { if (!t.quietTurns) { t.banner(e.p === t.me ? 'Your turn' : `${t.name(e.p)}'s turn`, e.p); if (e.p === t.me) sfx('turn'); } },
+  turn(e, t) { if (!t.quietTurns) { t.banner(e.half === 2 ? (e.p === t.me ? 'You act second' : `${t.name(e.p)} acts second`) : e.p === t.me ? 'Your turn' : `${t.name(e.p)}'s turn`, e.p); if (e.p === t.me) sfx('turn'); } },
   setupTurn(e, t) { t.banner(e.p === t.me && !t.quietTurns ? 'Your placement' : `${t.name(e.p)} places next`, e.p); },
 
   gain(e, t) {

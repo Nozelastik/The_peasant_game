@@ -90,7 +90,16 @@ test('the expansion online: options reach everybody, several players lose a city
   assert.ok(landings > 1); assert.equal(cs[0].view.phase, 'over'); assert.ok(cs[0].view.players[cs[0].view.winner].points >= 13); assert.ok(!cs[0].events.some(e => e.t === 'fortune'));
   cs.forEach((c, i) => c.events.forEach(e => { if (e.t === 'raidCard' && e.p !== i) assert.equal(e.card, null); })); assert.ok(cs[0].events.some(e => e.t === 'raid')); assert.ok(cs[2].events.some(e => e.t === 'knightMoved')); console.log(`${landings} landings, ${together} with several losers, ${fled} knights sent looking for a corner`); cs.forEach(c => c.close());
 });
-test('rooms are capped at four, beginner setup draws colours', async () => { const cs = await begin(await table(4, 'peasant')); assert.deepEqual(cs[0].room.players.map(p => p.colour), cs[0].view.players.map(p => p.colour)); assert.equal(cs[0].room.max, 4); assert.equal((await post('/api/rooms', { name: 'x', max: 6 })).error, undefined); await play(cs, seeded(6), v => v.turnNo > 8); assert.equal(cs[3].view.players.length, 4); cs.forEach(c => c.close()); });
+test('six players online: two new colours, two of them act in every turn; the expansion stays at four', async () => {
+  const cs = await begin(await table(6, 'peasant', { fortune: true })), r = cs[0].room;
+  assert.deepEqual(r.players.map(p => p.colour).sort(), ['blue', 'green', 'orange', 'purple', 'red', 'white']); assert.deepEqual(cs[5].view.players.map(p => p.colour), r.players.map(p => p.colour));
+  const seen = new Set(); await play(cs, seeded(4), v => { if (v.pair) seen.add(v.pair.half + ':' + v.turn); return seen.size === 12; }); assert.equal(seen.size, 12, 'everybody acted first once and second once');
+  await play(cs, seeded(12)); assert.equal(cs[0].view.phase, 'over'); cs.forEach(c => c.close());
+  const five = await begin(await table(5, 'peasant')); assert.ok(five[0].view.idle); assert.ok(!five[0].room.players.some(p => p.colour === five[0].view.idle)); five.forEach(c => c.close());
+  const small = await post('/api/rooms', { name: 'x', max: 6, options: { raid: true } }), c = await new Client(small).connect(); await until(() => c.room); assert.equal(c.room.max, 4);
+  c.send({ type: 'colour', colour: 'purple' }); await wait(200); assert.notEqual(c.room.players[0].colour, 'purple'); c.close();
+});
+test('four players: beginner setup draws colours', async () => { const cs = await begin(await table(4, 'peasant')); assert.deepEqual(cs[0].room.players.map(p => p.colour), cs[0].view.players.map(p => p.colour)); assert.equal(cs[0].room.max, 4); await play(cs, seeded(6), v => v.turnNo > 8); assert.equal(cs[3].view.players.length, 4); cs.forEach(c => c.close()); });
 test('disconnect, reconnect with the same hand, survive a server restart, reclaim by name', async () => {
   const cs = await begin(await table(3)), rng = seeded(8);
   await play(cs, rng, v => v.phase === 'main' && v.turnNo > 6);

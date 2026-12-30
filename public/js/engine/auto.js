@@ -1,11 +1,11 @@
 // The smallest legal move for someone who has wandered off, so that one lost
 // connection cannot freeze everyone's evening. It never builds or trades.
 import { RESOURCES } from './config.js';
-import { GEO } from './geometry.js';
+import { geoOf } from './geometry.js';
 import { legalSettlements, legalRoads, robberVictims, robberSpots, plagueSpots, legalCities, legalKnights, fallSpots, fleeSpots, shuffle } from './rules.js';
 
 const pips = n => (n ? 6 - Math.abs(7 - n) : 0);
-export const cornerValue = (s, v) => GEO.vertices[v].hexes.reduce((t, h) => t + pips(s.hexes[h].number), 0);
+export const cornerValue = (s, v) => geoOf(s).vertices[v].hexes.reduce((t, h) => t + pips(s.hexes[h].number), 0);
 
 export function mustAct(s) {
   if (s.phase === 'over') return [];
@@ -24,7 +24,7 @@ export function autoAction(s, p, rng) {
     }
     case 'robber': {
       const spots = shuffle(robberSpots(s), rng);
-      return { type: 'moveRobber', at: spots.find(i => !GEO.hexes[i].vertices.some(v => s.buildings[v]?.p === p)) ?? spots[0] };
+      return { type: 'moveRobber', at: spots.find(i => !geoOf(s).hexes[i].vertices.some(v => s.buildings[v]?.p === p)) ?? spots[0] };
     }
     case 'steal': return { type: 'steal', from: robberVictims(s, p)[0], card: 0 };
     case 'desertGift': return { type: 'desertGift', res: shuffle(RESOURCES.filter(r => s.bank[r] > 0), rng)[0] };

@@ -26,7 +26,7 @@ const toSetup = async (page, path = '') => { await page.goto(URL_ + path); await
 
 // One decision for whoever is looking at this page. Runs inside the page, using only what is on screen.
 const decide = page => page.evaluate(async () => {
-  const { GEO } = await import('/js/engine/geometry.js');
+  const { geoFor } = await import('/js/engine/geometry.js'), GEO = geoFor(document.querySelector('.board')?.dataset.map || 'base');
   const pips = h => { const t = document.querySelector(`.token[data-hex="${h}"] text`); return t ? 6 - Math.abs(7 - parseInt(t.textContent)) : 0; };
   const worth = e => GEO.vertices[e.dataset.id].hexes.reduce((n, h) => n + pips(h), 0);
   const q = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)], any = l => l[Math.floor(Math.random() * l.length)];
@@ -69,10 +69,11 @@ const decide = page => page.evaluate(async () => {
   if (act('Road') && Math.random() < 0.45) { click(act('Road')); return did('Road'); }
   if (act('Trade') && Math.random() < 0.25 && !q('.slip')) {
     click(act('Trade'));
-    const [others, bank] = document.querySelectorAll('.trade section');
+    const parts = [...document.querySelectorAll('.trade section')], bank = parts.at(-1), others = parts.length > 1 && parts[0];      // acting second: only the bank
     const rows = bank.querySelectorAll('.picker'), g = rows[0].querySelector('.pickcard:not(:disabled)');
-    if (g) { click(g); const have = r => +(document.querySelector(`.own [data-stack="${r}"] .count`)?.textContent || 0); click([...document.querySelectorAll('.trade section')[1].querySelectorAll('.picker')[1].querySelectorAll('.pickcard:not(:disabled)')].sort((a, b) => have(a.getAttribute('aria-label')) - have(b.getAttribute('aria-label')))[0]); click(document.querySelectorAll('.trade section')[1].querySelector('.primary')); return did('banktrade'); }
+    if (g) { click(g); const have = r => +(document.querySelector(`.own [data-stack="${r}"] .count`)?.textContent || 0); click([...[...document.querySelectorAll('.trade section')].at(-1).querySelectorAll('.picker')[1].querySelectorAll('.pickcard:not(:disabled)')].sort((a, b) => have(a.getAttribute('aria-label')) - have(b.getAttribute('aria-label')))[0]); click([...document.querySelectorAll('.trade section')].at(-1).querySelector('.primary')); return did('banktrade'); }
     if (Math.random() < 0.8) { click(document.querySelector('.popup-actions .plain')); return did('looked at trades'); }
+    if (!others) { click(document.querySelector('.popup-actions .plain')); return did('second half: bank only'); }
     const give = others.querySelectorAll('.picker')[0].querySelector('.pickcard:not(:disabled)'); if (give) click(give);
     const want = document.querySelectorAll('.trade section')[0].querySelectorAll('.picker')[1].querySelectorAll('.pickcard:not(:disabled)'); if (want.length) click(any([...want]));
     const send = [...document.querySelectorAll('.trade section .primary')].find(b => b.textContent === 'Send the offer');
@@ -109,6 +110,13 @@ try {
   await toSetup(camp); await camp.click('text=One screen'); await camp.click('.numbers label:nth-child(2)'); await camp.click('.choice:has-text("King\'s Revenge")'); await camp.click('text=Claim the island');
   await playAll([camp]); await wait(300); const end = await camp.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return { landings: s.raid.landings, options: s.options, medals: s.players.map(p => p.medals) }; }); assert.deepEqual(end.options, { raid: true, fortune: false }); assert.ok(end.landings > 0);
   await camp.screenshot({ path: `${SHOTS}/camp-victory.png` }); console.log('ok  pass-and-play game with the expansion finished:', JSON.stringify(end), JSON.stringify(await stats([camp])));
+
+  // 1c. six peasants on the bigger island, two of them acting in every turn
+  const crowd = await newPage('crowd');
+  await toSetup(crowd); await crowd.click('text=One screen'); await crowd.click('.numbers label:nth-child(5)'); assert.equal(await crowd.locator('.names input').count(), 6); await crowd.click('.choice:has-text("King\'s Revenge")'); assert.equal(await crowd.locator('.numbers label').count(), 3, 'the expansion is for 2 to 4'); assert.equal(await crowd.locator('.names input').count(), 4);
+  await crowd.click('.choice:has-text("Base game")'); await crowd.click('.numbers label:nth-child(5)'); await crowd.click('text=Claim the island');
+  let six = 0; await playAll([crowd], { until: async () => ++six === 300 && !await crowd.screenshot({ path: `${SHOTS}/six.png` }) }); await wait(300); const big = await crowd.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return { map: s.map, n: s.players.length, turns: s.turnNo, winner: s.players[s.winner].colour, half: s.pair.half }; }); assert.equal(big.map, 'big'); assert.equal(big.n, 6);
+  console.log('ok  six-player game finished:', JSON.stringify(big), JSON.stringify(await stats([crowd])));
 
   // 2. three browsers, one room, expert map, expansion and fortune cards
   const pages = await Promise.all(['Ada', 'Bram', 'Cleo'].map(n => newPage(n)));

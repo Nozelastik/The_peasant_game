@@ -4,8 +4,9 @@
 
 export const RESOURCES = ['wood', 'brick', 'sheep', 'wheat', 'ore'];
 export const DEV_TYPES = ['knight', 'roadBuilding', 'yearOfPlenty', 'monopoly', 'victoryPoint'];
-export const MAX_PLAYERS = 4;      // the 5-6 player bank and deck sizes below are kept for later
-export const COLOURS = ['red', 'blue', 'orange', 'green'];
+export const MAX_PLAYERS = 6;
+export const COLOURS = ['red', 'blue', 'orange', 'green', 'white', 'purple'];
+export const coloursFor = max => COLOURS.slice(0, max > 4 ? 6 : 4);      // the last two only come out for 5 or 6 players
 
 export const COSTS = {
   road: { wood: 1, brick: 1 },
@@ -20,7 +21,7 @@ export const COSTS = {
 const HOUSE = {
   doubles: true,          // a double is rolled again; the third in one turn costs everyone half their cards
   friendlyRobber: true,   // the first 7 of the game is rolled again
-  twelveIsTwo: true,      // with a full table, 2 and 12 are the same number
+  twelveIsTwo: true,      // with exactly 4 players, 2 and 12 are the same number (the 5-6 player map has two of each)
   roadAmendment: true,    // after placement, each player may move one road
   extortion: true,        // sell your mercy before moving the robber
   desertGift: true,       // robber sent to the desert: take a resource instead of stealing
@@ -48,6 +49,31 @@ const START = {
   red: [[5, 'left'], [16, 'left']],
 };
 
+// The first-game setup for 5 or 6 players, exactly as printed in the 2025 French extension.
+const BIG = {
+  terrain: [
+    'brick', 'sheep', 'desert',
+    'brick', 'wheat', 'ore', 'brick',
+    'wood', 'ore', 'wood', 'wheat', 'sheep',
+    'desert', 'sheep', 'wheat', 'ore', 'sheep', 'wheat',
+    'wood', 'ore', 'sheep', 'brick', 'wood',
+    'wood', 'wheat', 'wood', 'wheat',
+    'brick', 'sheep', 'ore',
+  ],
+  numbers: [10, 6, 6, 2, 9, 11, 3, 11, 5, 10, 4, 5, 4, 6, 3, 8, 12, 10, 2, 4, 11, 8, 3, 9, 5, 9, 12, 8],
+  ports: ['any', 'sheep', 'any', 'any', 'brick', 'sheep', 'wood', 'any', 'wheat', 'any', 'ore'],
+  portSpots: [[0, 5], [1, 0], [6, 0], [17, 1], [22, 2], [29, 1], [28, 2], [27, 3], [23, 4], [12, 3], [7, 4]],
+  // [hex, corner, hex of the road, side of the road], numbered as in geometry.js. The first pays the starting resources.
+  start: {
+    red: [[19, 0, 19, 5], [7, 0, 7, 0]],
+    blue: [[21, 0, 15, 1], [22, 1, 22, 0]],
+    orange: [[20, 0, 20, 5], [23, 3, 23, 2]],
+    green: [[8, 2, 8, 1], [0, 1, 0, 1]],
+    white: [[15, 0, 9, 1], [6, 2, 6, 2]],
+    purple: [[25, 0, 25, 0], [26, 3, 26, 3]],
+  },
+};
+
 const PEASANT = {
   name: 'Peasant',
   blurb: 'The beginner setup. Map, settlements and roads are laid out for you, and colours are drawn at random.',
@@ -56,6 +82,7 @@ const PEASANT = {
   shuffleBoard: false,
   start: START,               // null: players choose their own spots
   ports: ['any', 'sheep', 'any', 'any', 'brick', 'wood', 'any', 'wheat', 'ore'],   // clockwise from the top left
+  portSpots: [[0, 5], [1, 0], [6, 0], [11, 1], [15, 2], [17, 2], [16, 3], [12, 4], [3, 4]],   // [hex, side], as in geometry.js
   limits: { road: 15, settlement: 5, city: 4 },
   victoryPoints: 12,
   house: HOUSE,
@@ -68,6 +95,7 @@ const PEASANT = {
     { knight: 14, roadBuilding: 2, yearOfPlenty: 2, monopoly: 2, victoryPoint: 5 },
     { knight: 20, roadBuilding: 3, yearOfPlenty: 3, monopoly: 3, victoryPoint: 5 },
   ],
+  big: BIG,                   // what replaces the lines above for 5 or 6 players
 };
 
 export const MODES = {
@@ -78,6 +106,7 @@ export const MODES = {
     blurb: 'For experts. Land, numbers and harbours are shuffled every game.',
     shuffleBoard: true,
     start: null,
+    big: { ...BIG, start: null },
   },
 };
 
@@ -98,11 +127,13 @@ const REVENGE = {
 // What was chosen when the game was set up. Older saved games have no options: these are theirs.
 export const OPTIONS = { raid: false, fortune: true };
 export const cleanOptions = o => ({ raid: o?.raid === true, fortune: o?.fortune !== false });
+// How many can play what was chosen.
+export const maxFor = o => (o?.raid ? 4 : MAX_PLAYERS);
 const made = {};
-export function rulesFor(mode, options) {
-  const o = cleanOptions(options), key = `${mode}.${o.raid}.${o.fortune}`;
+export function rulesFor(mode, options, big = false) {
+  const o = cleanOptions(options), key = `${mode}.${o.raid}.${o.fortune}.${big}`;
   if (!made[key]) {
-    const base = MODES[mode], over = o.raid ? REVENGE : {};
+    const base = { ...MODES[mode], ...(big && MODES[mode].big) }, over = o.raid ? REVENGE : {};
     made[key] = { ...base, ...over, house: { ...base.house, fortune: base.house.fortune && o.fortune } };
   }
   return made[key];

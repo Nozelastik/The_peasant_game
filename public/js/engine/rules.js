@@ -5,9 +5,9 @@
 //   { state, events } = apply(state, playerIndex, action, rng)   throws RuleError
 //   viewFor(state, playerIndex)   what that player is allowed to see
 
-import { RESOURCES, COSTS, MODES, MAX_PLAYERS, rulesFor, cleanOptions } from './config.js';
+import { RESOURCES, COSTS, MODES, maxFor, rulesFor, cleanOptions } from './config.js';
 import { FORTUNE, CHOICES } from './fortune.js';
-import { GEO, otherEnd } from './geometry.js';
+import { geoFor, geoOf, otherEnd } from './geometry.js';
 
 export class RuleError extends Error {}
 const must = (ok, msg) => { if (!ok) throw new RuleError(msg); };
@@ -30,31 +30,31 @@ export function shuffle(list, rng) {
 
 /* ---------- setup ---------- */
 
-export function makeBoard(mode, rng) {
-  const m = MODES[mode];
+export function makeBoard(mode, rng, big = false) {
+  const m = rulesFor(mode, undefined, big), geo = geoFor(big ? 'big' : 'base');
   for (let tries = 0; ; tries++) {
     const terrain = m.shuffleBoard ? shuffle(m.terrain, rng) : m.terrain;
     const numbers = m.shuffleBoard ? shuffle(m.numbers, rng) : m.numbers;
     let n = 0;
     const hexes = terrain.map(t => ({ terrain: t, number: t === 'desert' ? null : numbers[n++] }));
     const hot = i => hexes[i].number === 6 || hexes[i].number === 8;
-    const clash = hexes.some((h, i) => hot(i) && GEO.hexes[i].adj.some(hot));
+    const clash = hexes.some((h, i) => hot(i) && geo.hexes[i].adj.some(hot));
     if (m.shuffleBoard && clash && tries < 2000) continue;   // no two red numbers side by side
     const types = m.shuffleBoard ? shuffle(m.ports, rng) : m.ports;
-    return { hexes, ports: GEO.portEdges.map((edge, i) => ({ edge, type: types[i] })) };
+    return { hexes, ports: m.portSpots.map(([h, side], i) => ({ edge: geo.hexes[h].edges[side], type: types[i] })) };
   }
 }
 
 // flock: names given to sheep by past winners, see nameSheep in the screens.
 export function createGame({ mode = 'peasant', options, players, flock = [] }, rng = secureRandom) {
   must(own(MODES, mode), 'Unknown game mode.');
-  must(players.length >= 2 && players.length <= MAX_PLAYERS, `The game needs 2 to ${MAX_PLAYERS} players.`);
   options = cleanOptions(options);
-  const m = rulesFor(mode, options), big = players.length > 4 ? 1 : 0;
-  const { hexes, ports } = makeBoard(mode, rng);
+  must(players.length >= 2 && players.length <= maxFor(options), `This game is for 2 to ${maxFor(options)} players.`);
+  const large = players.length > 4, m = rulesFor(mode, options, large), big = large ? 1 : 0;
+  const { hexes, ports } = makeBoard(mode, rng, large);
   const deck = shuffle(Object.entries(m.deck[big]).flatMap(([t, n]) => Array(n).fill(t)), rng);
   const s = {
-    v: 4, mode, options, seq: 0, hexes, ports, deck, fortune: fortuneDeck(rng), fortuneUsed: [],
+    v: 4, mode, options, ...(large && { map: 'big', pair: null }), seq: 0, hexes, ports, deck, fortune: fortuneDeck(rng), fortuneUsed: [],
     robber: hexes.findIndex(h => h.terrain === 'desert'),
     bank: Object.fromEntries(RESOURCES.map(r => [r, m.bankPerResource[big]])),
     players: players.map(p => ({ name: p.name, colour: p.colour, res: zero(), dev: [], played: [], kept: [], left: { ...m.limits } })),
@@ -80,15 +80,22 @@ export function createGame({ mode = 'peasant', options, players, flock = [] }, r
 }
 // Beginner setup: colours are drawn at random, and each colour has its fixed place on the map.
 function layOut(s, start, rng) {
-  const colours = shuffle(Object.keys(start).slice(0, Math.max(3, s.players.length)), rng);
+  const geo = geoOf(s), n = s.players.length, colours = shuffle(Object.keys(start).slice(0, n > 4 ? 6 : Math.max(3, n)), rng);
+  const place = spot => {                                     // the base map says 'left' or 'up', the big one names hex and side
+    if (spot.length === 4) return [geo.hexes[spot[0]].vertices[spot[1]], geo.hexes[spot[2]].edges[spot[3]]];
+    const [h, road] = spot, v = geo.hexes[h].vertices[0];
+    return [v, road === 'left' ? geo.hexes[h].edges[5] : geo.vertices[v].edges.find(e => !geo.hexes[h].edges.includes(e))];
+  };
+  // Five players: the houses of the missing colour stay on the board, empty, so that nobody gets extra room. Their owner is -1.
+  if (n === 5) { s.idle = colours[5]; for (const spot of start[s.idle]) s.buildings[place(spot)[0]] = { p: -1, type: 'settlement' }; }
   s.players.forEach((pl, p) => {
     pl.colour = colours[p];
-    start[pl.colour].forEach(([h, road], k) => {
-      const v = GEO.hexes[h].vertices[0];
+    start[pl.colour].forEach((spot, k) => {
+      const [v, e] = place(spot);
       const type = k === rulesOf(s).startCity?.[pl.colour] ? 'city' : 'settlement';
       s.buildings[v] = { p, type }; pl.left[type]--;
-      s.roads[road === 'left' ? GEO.hexes[h].edges[5] : GEO.vertices[v].edges.find(e => !GEO.hexes[h].edges.includes(e))] = p; pl.left.road--;
-      if (k === 0) for (const x of GEO.vertices[v].hexes) if (s.hexes[x].terrain !== 'desert') gain(s, pl, { [s.hexes[x].terrain]: 1 });
+      s.roads[e] = p; pl.left.road--;
+      if (k === 0) for (const x of geoOf(s).vertices[v].hexes) if (s.hexes[x].terrain !== 'desert') gain(s, pl, { [s.hexes[x].terrain]: 1 });
     });
   });
   herd(s, rng);
@@ -102,36 +109,36 @@ export function setupOrder(n) {
 
 /* ---------- questions about the board (safe to ask of a view too) ---------- */
 
-export const rulesOf = s => rulesFor(s.mode, s.options);
+export const rulesOf = s => rulesFor(s.mode, s.options, s.players.length > 4);
 const house = (s, rule) => rulesOf(s).house[rule];
 // Free corner (a knight takes up room too), nobody next door. House rule "suburbs": your own city does not count as a
 // neighbour, unless it already touches another of your cities.
-const lonelyCity = (s, v, p) => s.buildings[v].type === 'city' && s.buildings[v].p === p && !GEO.vertices[v].adj.some(a => s.buildings[a]?.p === p && s.buildings[a].type === 'city');
-const openVertex = (s, v, p) => !s.buildings[v] && !s.knights?.[v] && GEO.vertices[v].adj.every(a => {
+const lonelyCity = (s, v, p) => s.buildings[v].type === 'city' && s.buildings[v].p === p && !geoOf(s).vertices[v].adj.some(a => s.buildings[a]?.p === p && s.buildings[a].type === 'city');
+const openVertex = (s, v, p) => !s.buildings[v] && !s.knights?.[v] && geoOf(s).vertices[v].adj.every(a => {
   const b = s.buildings[a];
   return !b || (house(s, 'suburbs') && lonelyCity(s, a, p));
 });
-export const twoIsTwelve = s => house(s, 'twelveIsTwo') && s.players.length === MAX_PLAYERS;
+export const twoIsTwelve = s => house(s, 'twelveIsTwo') && s.players.length === 4;
 const pays = (s, number, total) => number === total || (twoIsTwelve(s) && [2, 12].includes(number) && [2, 12].includes(total));
 
 export function legalSettlements(s, p) {
   const setup = s.phase === 'setupSettlement';
   if (!setup && s.players[p].left.settlement < 1) return [];
-  return GEO.vertices.map((_, i) => i).filter(v =>
-    openVertex(s, v, p) && (setup || GEO.vertices[v].edges.some(e => s.roads[e] === p)));
+  return geoOf(s).vertices.map((_, i) => i).filter(v =>
+    openVertex(s, v, p) && (setup || geoOf(s).vertices[v].edges.some(e => s.roads[e] === p)));
 }
 export function legalRoads(s, p) {
   if (s.players[p].left.road < 1) return [];
-  if (s.phase === 'setupRoad') return GEO.vertices[s.setupVertex].edges.filter(e => s.roads[e] === undefined);
+  if (s.phase === 'setupRoad') return geoOf(s).vertices[s.setupVertex].edges.filter(e => s.roads[e] === undefined);
   // A road may leave a corner if your building is there, or if one of your roads
   // reaches it and no opponent's building or knight is sitting on it.
   const reaches = v => {
     const b = s.buildings[v];
     if (b) return b.p === p;
     if (blockedByKnight(s, v, p)) return false;
-    return GEO.vertices[v].edges.some(e => s.roads[e] === p);
+    return geoOf(s).vertices[v].edges.some(e => s.roads[e] === p);
   };
-  return GEO.edges.map((_, i) => i).filter(e => s.roads[e] === undefined && (reaches(GEO.edges[e].a) || reaches(GEO.edges[e].b)));
+  return geoOf(s).edges.map((_, i) => i).filter(e => s.roads[e] === undefined && (reaches(geoOf(s).edges[e].a) || reaches(geoOf(s).edges[e].b)));
 }
 // House rule "road amendment": where road `from` could go instead.
 export function amendSpots(s, p, from) {
@@ -142,7 +149,7 @@ export function amendSpots(s, p, from) {
 // Where the robber may be sent: anywhere new, except the land of players who paid to be spared,
 // and not the desert once you have tried to extort someone.
 export function robberSpots(s, spared = s.spared, extorting = s.asked.length > 0) {
-  return GEO.hexes.map((_, i) => i).filter(i => i !== s.robber && !(extorting && s.hexes[i].terrain === 'desert') && !GEO.hexes[i].vertices.some(v => spared.includes(s.buildings[v]?.p)));
+  return geoOf(s).hexes.map((_, i) => i).filter(i => i !== s.robber && !(extorting && s.hexes[i].terrain === 'desert') && !geoOf(s).hexes[i].vertices.some(v => spared.includes(s.buildings[v]?.p)));
 }
 // Whom the active player may still extort during this robber move.
 export function extortTargets(s) {
@@ -190,7 +197,7 @@ export const fallSpots = citiesOf;
 // An opponent's knight, awake or asleep, closes his corner: no road goes on from there, no knight walks through, and it cuts the Longest Road.
 function blockedByKnight(s, v, p) { const k = s.knights?.[v]; return !!k && k.p !== p; }
 // Free corners where a new knight of p can stand: anywhere one of their roads leads. The distance rule does not apply to knights.
-const posts = (s, p) => GEO.vertices.map((_, i) => i).filter(v => !s.buildings[v] && !s.knights[v] && GEO.vertices[v].edges.some(e => s.roads[e] === p));
+const posts = (s, p) => geoOf(s).vertices.map((_, i) => i).filter(v => !s.buildings[v] && !s.knights[v] && geoOf(s).vertices[v].edges.some(e => s.roads[e] === p));
 // Where the same price recruits a new knight, or trains one you have.
 export const legalKnights = (s, p) => !hasRaid(s) ? [] : [...(ranksLeft(s, p)[0] > 0 ? posts(s, p) : []), ...knightsOf(s, p).filter(v => !whyNotTrain(s, p, v))];
 export const ranksLeft = (s, p) => (rulesOf(s).ranks || []).map((n, i) => n - knightsOf(s, p).filter(v => s.knights[v].level === i + 1).length);
@@ -210,8 +217,8 @@ function ways(s, p, from, level) {
   const free = [], push = [], seen = new Set([from]), todo = [from];
   while (todo.length) {
     const v = todo.shift();
-    for (const e of GEO.vertices[v].edges) {
-      const w = otherEnd(e, v), b = s.buildings[w], k = s.knights[w];
+    for (const e of geoOf(s).vertices[v].edges) {
+      const w = otherEnd(geoOf(s), e, v), b = s.buildings[w], k = s.knights[w];
       if (s.roads[e] !== p || seen.has(w)) continue;
       seen.add(w);
       if (b ? b.p !== p : k && k.p !== p) { if (!b && k.level < level) push.push(w); continue; }
@@ -225,12 +232,12 @@ export const fleeSpots = s => (s.flee ? ways(s, s.flee.p, s.flee.at, 0).free : [
 // Until the fleet has landed once, the robber stays in the desert: no 7, card or knight can move him.
 export const robberWaits = s => !!rulesOf(s).raid?.robberWaits && !s.raid.landings;
 // Knights who can chase the robber away: ready to act, and right next to him.
-export const chasers = (s, p) => (hasRaid(s) && !robberWaits(s) ? knightsOf(s, p).filter(v => canAct(s, p, v) && GEO.vertices[v].hexes.includes(s.robber)) : []);
+export const chasers = (s, p) => (hasRaid(s) && !robberWaits(s) ? knightsOf(s, p).filter(v => canAct(s, p, v) && geoOf(s).vertices[v].hexes.includes(s.robber)) : []);
 
 export function tradeRate(s, p, give) {
   let rate = 4;
   for (const { edge, type } of s.ports) {
-    const { a, b } = GEO.edges[edge];
+    const { a, b } = geoOf(s).edges[edge];
     if (s.buildings[a]?.p !== p && s.buildings[b]?.p !== p) continue;
     if (type === give) return 2;
     if (type === 'any') rate = 3;
@@ -238,27 +245,27 @@ export function tradeRate(s, p, give) {
   return rate;
 }
 export function robberVictims(s, p) {
-  const owners = new Set(GEO.hexes[s.robber].vertices.map(v => s.buildings[v]?.p).filter(o => o !== undefined && o !== p));
+  const owners = new Set(geoOf(s).hexes[s.robber].vertices.map(v => s.buildings[v]?.p).filter(o => o >= 0 && o !== p));      // an empty house has nothing to steal
   return [...owners].filter(o => handSize(s.players[o]) > 0);
 }
 export const handSize = pl => pl.res ? count(pl.res) : pl.resCount;
 
 export function roadLength(s, p) {
-  const mine = GEO.edges.map((_, i) => i).filter(e => s.roads[e] === p);
+  const mine = geoOf(s).edges.map((_, i) => i).filter(e => s.roads[e] === p);
   const blocked = v => (s.buildings[v] && s.buildings[v].p !== p) || blockedByKnight(s, v, p);
   const used = new Set();
   const walk = v => {
     let best = 0;
-    for (const e of GEO.vertices[v].edges) {
+    for (const e of geoOf(s).vertices[v].edges) {
       if (s.roads[e] !== p || used.has(e)) continue;
       used.add(e);
-      const w = otherEnd(e, v);
+      const w = otherEnd(geoOf(s), e, v);
       best = Math.max(best, 1 + (blocked(w) ? 0 : walk(w)));
       used.delete(e);
     }
     return best;
   };
-  const ends = new Set(mine.flatMap(e => [GEO.edges[e].a, GEO.edges[e].b]));
+  const ends = new Set(mine.flatMap(e => [geoOf(s).edges[e].a, geoOf(s).edges[e].b]));
   return Math.max(0, ...[...ends].map(walk));
 }
 export function publicPoints(s, p) {
@@ -339,9 +346,9 @@ function produce(s, total, emit) {
   const due = s.players.map(zero), sources = s.players.map(() => []);
   s.hexes.forEach((h, i) => {
     if (!pays(s, h.number, total) || i === s.robber || s.droughts.some(d => d.res === h.terrain)) return;
-    for (const v of GEO.hexes[i].vertices) {
+    for (const v of geoOf(s).hexes[i].vertices) {
       const b = s.buildings[v];
-      if (!b) continue;
+      if (!b || b.p < 0) continue;
       const n = b.type === 'city' ? 2 : 1;
       due[b.p][h.terrain] += n;
       sources[b.p].push({ hex: i, res: h.terrain, n });
@@ -382,7 +389,18 @@ function steal({ s, p, rng, me, emit }, victim, card) {
   v.res[res]--; me.res[res]++;
   emit({ t: 'steal', p, from: victim, res });
 }
+// With 5 or 6 players two people act in every turn: after the first, the third to his left gets a second half without dice
+// and without trading with others.
+const paired = s => s.players.length > 4;
+const next = (s, p, by = 1) => (p + by) % s.players.length;
+export const secondHalf = s => s.pair?.half === 2;
+function startSecondHalf(s, emit) {
+  s.pair.half = 2;
+  Object.assign(s, { turn: s.pair.second, phase: 'main', rolled: true, devPlayed: false, freeRoads: 0, offers: [] });
+  emit({ t: 'turn', p: s.turn, half: 2 });
+}
 function startTurn(s, p, emit) {
+  if (paired(s)) s.pair = { first: p, second: next(s, p, 3), half: 1 };
   Object.assign(s, { turn: p, turnNo: s.turnNo + 1, phase: 'roll', rolled: false, devPlayed: false, freeRoads: 0, doubles: 0, offers: [], dice: null });
   emit({ t: 'turn', p });
   endDroughts(s, emit, d => d.until < s.turnNo);
@@ -561,7 +579,7 @@ const ACTIONS = {
     emit({ t: 'build', p, type, at: a.at, free: true });
     if (s.setupStep < s.players.length) return;
     const res = zero(), from = [];
-    for (const h of GEO.vertices[a.at].hexes) { const t = s.hexes[h].terrain; if (t !== 'desert') { res[t]++; from.push({ hex: h, res: t, n: 1 }); } }
+    for (const h of geoOf(s).vertices[a.at].hexes) { const t = s.hexes[h].terrain; if (t !== 'desert') { res[t]++; from.push({ hex: h, res: t, n: 1 }); } }
     gain(s, me, res);
     if (count(res)) emit({ t: 'gain', p, res, from });
   } },
@@ -800,6 +818,7 @@ const ACTIONS = {
   } },
   // Every trade must involve the player whose turn it is. Others may only offer to them.
   offer: { phases: ['main'], anyone: true, run({ s, p, me, emit }, a) {
+    must(!secondHalf(s), 'In the second half of a turn, only the bank trades.');
     const give = readRes(a.give), want = readRes(a.want);
     let to = a.to ?? null;
     if (p !== s.turn) to = s.turn;
@@ -841,7 +860,7 @@ const ACTIONS = {
     s.offers = s.offers.filter(x => x !== o);
     emit({ t: 'cancelOffer', p });
   } },
-  endTurn: { phases: ['main'], run({ s, p, emit }) { startTurn(s, (p + 1) % s.players.length, emit); } },
+  endTurn: { phases: ['main'], run({ s, p, emit }) { if (s.pair?.half === 1) startSecondHalf(s, emit); else startTurn(s, next(s, s.pair ? s.pair.first : p), emit); } },
 };
 
 /* ---------- who may see what ---------- */

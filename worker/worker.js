@@ -4,7 +4,7 @@
 // Hidden cards never leave the server except to their owner.
 
 import { DurableObject } from 'cloudflare:workers';
-import { MODES, COLOURS, MAX_PLAYERS, cleanOptions } from '../public/js/engine/config.js';
+import { MODES, coloursFor, maxFor, cleanOptions } from '../public/js/engine/config.js';
 import { createGame, apply, viewFor, redact, shuffle, secureRandom, RuleError } from '../public/js/engine/rules.js';
 import { autoAction, mustAct } from '../public/js/engine/auto.js';
 
@@ -68,7 +68,7 @@ export class Room extends DurableObject {
     this.data = {
       code, roomName: text(b.roomName, 30) || 'A Peasant Gathering',
       mode: Object.hasOwn(MODES, b.mode) ? b.mode : 'peasant', options: cleanOptions(b.options),
-      max: Math.min(MAX_PLAYERS, Math.max(2, Math.floor(Number(b.max)) || 4)),
+      max: Math.min(maxFor(cleanOptions(b.options)), Math.max(2, Math.floor(Number(b.max)) || 4)),
       status: 'lobby', players: [], host: null, game: null,
     };
     return this.seat(text(b.name, 20));
@@ -93,7 +93,7 @@ export class Room extends DurableObject {
   async seat(name) {
     const d = this.data, p = {
       id: crypto.randomUUID().slice(0, 8), token: crypto.randomUUID(), name,
-      colour: COLOURS.find(c => !d.players.some(x => x.colour === c)), ready: false, left: false, gone: Date.now(),
+      colour: coloursFor(d.max).find(c => !d.players.some(x => x.colour === c)), ready: false, left: false, gone: Date.now(),
     };
     d.players.push(p); d.host ??= p.id;
     await this.save();
@@ -195,7 +195,7 @@ const hostOnly = (room, me) => { if (room.data.host !== me.id) throw new RuleErr
 const MESSAGES = {
   async ready(me, m) { me.ready = !!m.ready; await this.save(); this.sendRoom(); },
   async colour(me, m) {
-    if (this.data.status !== 'lobby' || MODES[this.data.mode].start || !COLOURS.includes(m.colour)) return;
+    if (this.data.status !== 'lobby' || MODES[this.data.mode].start || !coloursFor(this.data.max).includes(m.colour)) return;
     if (this.data.players.some(p => p !== me && p.colour === m.colour)) throw new RuleError('That colour is taken.');
     me.colour = m.colour; await this.save(); this.sendRoom();
   },

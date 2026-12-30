@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MODES } from '../public/js/engine/config.js';
 import { FORTUNE } from '../public/js/engine/fortune.js';
-import { names, newGame, total, give, skipSetup, mainPhase, playOut, seeded, RESOURCES, COSTS, GEO, R, mustAct, autoAction } from './helpers.mjs';
+import { names, newGame, total, give, skipSetup, mainPhase, playOut, seeded, RESOURCES, COSTS, GEO, geoOf, R, mustAct, autoAction } from './helpers.mjs';
 
 const act = (s, p, a, rng = seeded(3)) => R.apply(s, p, a, rng).state;
 const no = (s, p, a, re) => assert.throws(() => R.apply(s, p, a, seeded(1)), e => e instanceof R.RuleError && (!re || re.test(e.message)));
@@ -23,7 +23,7 @@ function path(v, n, seen = new Set([v])) {
 const blank = (n = 3) => { const s = mainPhase(n); s.buildings = {}; s.roads = {}; s.players.forEach(p => { p.left = { road: 15, settlement: 5, city: 4 }; }); return s; };
 
 test('beginner board: land and harbours of the 2025 French edition, with two pairs of numbers swapped', () => {
-  assert.deepEqual([GEO.hexes.length, GEO.vertices.length, GEO.edges.length, GEO.coast.length], [19, 54, 72, 30]);
+  assert.deepEqual([GEO.hexes.length, GEO.vertices.length, GEO.edges.length, GEO.edges.filter(e => e.hexes.length === 1).length], [19, 54, 72, 30]);
   assert.deepEqual(GEO.hexes[9].adj.sort((a, b) => a - b), [4, 5, 8, 10, 13, 14]);
   const s = newGame(4, 1, 'peasant');
   assert.deepEqual(s.hexes.map(h => `${h.terrain}${h.number ?? ''}`), ['desert', 'wheat11', 'sheep8', 'brick6', 'sheep3', 'wood4', 'ore9', 'wood10', 'wheat5', 'brick12', 'wood11', 'sheep5', 'wheat2', 'brick6', 'ore4', 'wood8', 'ore9', 'wheat3', 'sheep10']);
@@ -51,14 +51,54 @@ test('beginner setup: everything is placed, colours are random, no placement and
   }
   assert.equal(seen.size, 4); assert.equal(firsts.size, 4);
 });
+
+/* ----- 5 or 6 players ----- */
+const FACES = 'brick10 sheep6 desert brick6 wheat2 ore9 brick11 wood3 ore11 wood5 wheat10 sheep4 desert sheep5 wheat4 ore6 sheep3 wheat8 wood12 ore10 sheep2 brick4 wood11 wood8 wheat3 wood9 wheat5 brick9 sheep12 ore8'.split(' ');
+test('5-6 players, beginner board: land, numbers, harbours and houses as printed in the French extension', () => {
+  const s = newGame(6, 1, 'peasant'), G = geoOf(s); assert.deepEqual([G.hexes.length, G.vertices.length, G.edges.length], [30, 80, 109]); assert.deepEqual(s.hexes.map(h => `${h.terrain}${h.number ?? ''}`), FACES);
+  const n = k => s.hexes.filter(h => h.terrain === k).length; assert.deepEqual(['brick', 'wood', 'sheep', 'wheat', 'ore', 'desert'].map(n), [5, 6, 6, 6, 5, 2]);
+  assert.deepEqual(Object.values(s.bank).map((x, i) => x + s.players.reduce((t, p) => t + p.res[RESOURCES[i]], 0)), [24, 24, 24, 24, 24]); assert.equal(s.deck.length, 34); assert.equal(s.deck.filter(c => c === 'knight').length, 20);
+  assert.equal(s.ports.length, 11); assert.equal(s.ports.filter(p => p.type === 'any').length, 5); assert.equal(s.ports.filter(p => p.type === 'sheep').length, 2); assert.equal(new Set(s.ports.flatMap(p => [G.edges[p.edge].a, G.edges[p.edge].b])).size, 22); s.ports.forEach(p => assert.equal(G.edges[p.edge].hexes.length, 1));
+  const of = c => s.players.find(p => p.colour === c).res, land = c => { const i = s.players.findIndex(p => p.colour === c); return Object.keys(s.buildings).filter(v => s.buildings[v].p === i).map(v => G.vertices[v].hexes.map(h => FACES[h]).join('+')).sort(); };
+  assert.deepEqual(of('green'), res({ ore: 1, wood: 1, wheat: 1 })); assert.deepEqual(of('red'), res({ sheep: 1, wheat: 1, ore: 1 })); assert.deepEqual(of('orange'), res({ wheat: 1, ore: 1, sheep: 1 })); assert.deepEqual(of('blue'), res({ ore: 1, sheep: 1, brick: 1 })); assert.deepEqual(of('white'), res({ wood: 1, wheat: 1, ore: 1 })); assert.deepEqual(of('purple'), res({ sheep: 1, brick: 1, wood: 1 }));
+  assert.deepEqual(land('green'), ['brick10+sheep6', 'ore11+wood5+wheat4']); assert.deepEqual(land('red'), ['brick6+wood3', 'sheep5+wheat4+ore10']); assert.deepEqual(land('orange'), ['wheat4+ore6+sheep2', 'wood8+brick9']); assert.deepEqual(land('blue'), ['ore6+sheep3+brick4', 'wheat8+wood11']); assert.deepEqual(land('white'), ['brick11+sheep4', 'wood5+wheat10+ore6']); assert.deepEqual(land('purple'), ['sheep2+brick4+wood9', 'wheat5+ore8']);
+  Object.entries(s.roads).forEach(([e, p]) => assert.ok([G.edges[e].a, G.edges[e].b].some(v => s.buildings[v]?.p === p))); assert.equal(Object.keys(s.roads).length, 12);
+});
+test('5 players: the missing colour leaves two empty houses that block, but earn and lose nothing', () => {
+  const seen = new Set();
+  for (let seed = 0; seed < 60; seed++) { const s = newGame(5, seed, 'peasant'); seen.add(s.idle); assert.ok(!s.players.some(p => p.colour === s.idle)); assert.equal(Object.keys(s.roads).length, 10); assert.equal(Object.values(s.buildings).filter(b => b.p === -1).length, 2); }
+  assert.equal(seen.size, 6);
+  const s = newGame(5, 3, 'peasant'), G = geoOf(s), v = +Object.keys(s.buildings).find(v => s.buildings[v].p === -1), h = G.vertices[v].hexes.find(h => s.hexes[h].number); s.robber = h; assert.ok(!R.robberVictims(s, 0).includes(-1));
+  for (const a of G.vertices[v].adj) assert.ok(!R.legalSettlements({ ...s, phase: 'setupSettlement' }, 0).includes(a)); assert.ok(!R.legalSettlements({ ...s, phase: 'setupSettlement' }, 0).includes(v));
+});
+test('5 or 6 players: two people act in every turn, the second without dice and without trading with others', () => {
+  for (const n of [5, 6]) {
+    let s = newGame(n, 4, 'peasant'); s.friendlyUsed = true; const first = s.turn, second = (first + 3) % n; assert.deepEqual(s.pair, { first, second, half: 1 }); const was = s.turnNo;
+    s = act(s, first, { type: 'roll' }, dice(1, 2)); no(s, second, { type: 'endTurn' }, /not your turn/); s = act(s, first, { type: 'endTurn' });
+    assert.equal(s.turn, second); assert.equal(s.pair.half, 2); assert.equal(s.phase, 'main'); assert.equal(s.turnNo, was); no(s, second, { type: 'roll' });
+    give(s, second, { wood: 4, sheep: 1, wheat: 1, ore: 1 }); give(s, first, { ore: 1 }); no(s, second, { type: 'offer', give: { wood: 1 }, want: { ore: 1 } }, /only the bank/); no(s, first, { type: 'offer', give: { ore: 1 }, want: { wood: 1 } }, /only the bank/);
+    const rate = R.tradeRate(s, second, 'wood'); s = act(s, second, { type: 'bankTrade', give: 'wood', get: 'brick' }); assert.ok(rate <= 4);
+    s.players[second].dev = [{ type: 'monopoly', turn: was - 1 }]; s = act(s, second, { type: 'playDev', card: 'monopoly', res: 'ore' }); s = act(s, second, { type: 'buyDev' }); no(s, second, { type: 'playDev', card: s.players[second].dev[0].type, res: 'ore' });
+    s = act(s, second, { type: 'endTurn' }); assert.equal(s.turn, (first + 1) % n); assert.equal(s.phase, 'roll'); assert.equal(s.pair.half, 1); assert.equal(s.pair.second, (first + 4) % n); assert.equal(s.turnNo, was + 1);
+  }
+  assert.equal(newGame(4, 1, 'peasant').pair, undefined);
+});
+test('5 or 6 players: the second player can win in his own half', () => {
+  const s = newGame(6, 2, 'peasant'), f = s.turn, w = (f + 3) % 6; s.phase = 'main'; s.rolled = true; s.players[w].dev = Array(10).fill(0).map(() => ({ type: 'victoryPoint', turn: 0 })); assert.equal(act(s, f, { type: 'endTurn' }).winner, w);
+  assert.throws(() => newGame(5, 1, 'peasant', { raid: true }), /2 to 4 players/); assert.equal(R.twoIsTwelve(s), false);
+});
+test('5 or 6 players, knight mode: 30 shuffled hexes, no red numbers side by side, own placement', () => {
+  for (let seed = 1; seed < 30; seed++) { const s = newGame(6, seed, 'knight'), G = geoOf(s), hot = i => [6, 8].includes(s.hexes[i].number); assert.deepEqual(s.hexes.map(h => h.terrain).sort(), FACES.map(f => f.replace(/\d/g, '')).sort()); assert.ok(!G.hexes.some((h, i) => hot(i) && h.adj.some(hot))); assert.equal(s.phase, 'setupSettlement'); }
+  const s = skipSetup(newGame(6, 5, 'knight')); assert.equal(Object.keys(s.buildings).length, 12); assert.deepEqual([...new Set(R.setupOrder(6))].length, 6);
+});
 test('ports: 4 generic, 5 specific, on the coast, sharing no corner', () => {
   const s = newGame();
   assert.equal(s.ports.filter(p => p.type === 'any').length, 4);
   assert.deepEqual(s.ports.map(p => p.type).filter(t => t !== 'any').sort(), [...RESOURCES].sort());
-  s.ports.forEach(p => assert.ok(GEO.coast.includes(p.edge)));
+  s.ports.forEach(p => assert.equal(GEO.edges[p.edge].hexes.length, 1));
   assert.equal(new Set(s.ports.flatMap(p => [GEO.edges[p.edge].a, GEO.edges[p.edge].b])).size, 18);
 });
-test('player limit is 2 to 4', () => { assert.throws(() => newGame(5)); assert.throws(() => newGame(1)); });
+test('player limit is 2 to 6', () => { assert.throws(() => newGame(7)); assert.throws(() => newGame(1)); });
 test('knight mode shuffles, keeps the counts and separates 6s and 8s', () => {
   const a = newGame(4, 1, 'knight'), b = newGame(4, 2, 'knight');
   assert.notDeepEqual(a.hexes, b.hexes);
@@ -255,6 +295,9 @@ test('views leak nothing private', () => {
 });
 test('saving: a game survives JSON and carries on identically', () => {
   const s = playOut(3, 5, 'peasant', { maxTurns: 20 }); const back = JSON.parse(JSON.stringify(s)); assert.deepEqual(back, s);
+});
+test('whole games with 5 and 6 players run to the end', () => {
+  for (const n of [5, 6]) for (const mode of ['peasant', 'knight']) for (const fortune of [true, false]) for (let seed = 1; seed < 5; seed++) { const s = playOut(n, seed * 17 + n, mode, { options: { fortune }, onStep: g => { assert.deepEqual(total(g), res({ wood: 24, brick: 24, sheep: 24, wheat: 24, ore: 24 })); assert.equal(R.secondHalf(g) && g.offers.length > 0, false); } }); assert.equal(s.phase, 'over'); assert.ok(R.totalPoints(s, s.winner) >= 12); }
 });
 test('whole games: 2 to 4 players, both modes, no cards invented or lost, legal piece counts', () => {
   for (const options of [{}, { raid: true, fortune: false }, { raid: true, fight: true }]) for (const mode of ['peasant', 'knight']) for (let n = 2; n <= 4; n++) for (let seed = 0; seed < 8; seed++) {
