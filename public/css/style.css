@@ -173,9 +173,8 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 .board { width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; overflow: visible; }
 .board:active { cursor: grabbing; }
 .board text { font-family: var(--display); font-weight: 700; font-size: 31px; fill: var(--ink); }
-.port .port-res { font: 600 14.5px var(--body); }
 .tile.dry { filter: grayscale(.9) brightness(.75); } .token.dry { opacity: .5; }
-.board text.both { font-size: 21px; } .board text.hot { fill: var(--revolt); } .board .port-label { font: 600 18px var(--body); }
+.board text.both { font-size: 21px; } .board text.hot { fill: var(--revolt); } .board .port-label { font: 700 31px var(--display); }
 .token { transition: opacity .3s; } .token.blocked { opacity: .5; }
 .spot { cursor: pointer; outline: none; }
 .hit { fill: transparent; stroke: transparent; fill-opacity: 0; pointer-events: all; } path.hit { fill: none; }
@@ -188,11 +187,10 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 .ghost { pointer-events: none; } .floating { opacity: .88; animation: bob .9s ease-in-out infinite alternate; } @keyframes bob { from { transform: translateY(-20px); } to { transform: translateY(-10px); } }
 .road.lifted, .ship.lifted { opacity: .35; }
 /* A Sailor's Tale */
-.board .port-label.big { font-size: 23px; } .port .port-res.big { font-size: 19px; }
 .sea .ident { grid-template-columns: 100%; } .sea .own .stock { gap: 7px; justify-content: space-between; } .sea .own .piece { gap: 3px; } .sea .own .piece svg { width: 27px; height: 27px; } .sea .own .piece:first-child svg { width: 32px; height: 10px; } .sea .own .piece b { font-size: 20px; }
 .sea .others .stock { gap: 7px; } .sea .others .piece { gap: 3px; }
 .rim.water { stroke: #fff6dc; stroke-dasharray: 1 0; opacity: .95; } .board .gift { font: 800 17px var(--display); fill: #1d1712; } .ship { pointer-events: none; }
-.robber, .building, .road, .tile { pointer-events: none; }
+.robber, .building, .road, .tile, .deck { pointer-events: none; }
 .zoom { position: fixed; z-index: 3; left: 8px; top: 8px; display: flex; gap: 7px; } .zoom button { width: 34px; height: 34px; font: 600 22px/1 var(--body); background: #b99a63; color: var(--ink); border: 2px solid var(--ink); border-radius: 6px 8px 5px 9px; box-shadow: 0 3px 0 #0007; }
 
 .ribbon { position: absolute; z-index: 4; top: 2px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; max-width: 96%; padding: 5px 16px 7px 12px; background: var(--paper) var(--img-paper, none); color: var(--ink); border: 2px solid var(--ink); border-radius: 4px 8px 5px 7px; box-shadow: 0 5px 12px #0008; font-weight: 600; font-size: 19px; line-height: 1.15; width: max-content; }

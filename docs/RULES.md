@@ -33,7 +33,7 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 
 Only when 5 or 6 people play. With 2 to 4 nothing changes. The source is the official French 5-6 extension (2025).
 
-- **Island:** 30 hexes and 11 harbours. The Peasant map is the printed one, houses included. The Knight map is shuffled.
+- **Island:** 30 hexes and 11 harbours. The Peasant map is the printed one, houses included, except that two pairs of numbers have changed places to make the colours more even: the 2 of the wheat in the second row and the 3 of the wheat in the sixth, and the 9 of the wood next to that one and the 8 of the ore in the last row. The Knight map is shuffled.
 - **Players:** white and purple join. With 5, the houses of the missing colour stay on the board. They block the corners around them and earn nothing.
 - **Cards:** 34 development cards (20 knights, 5 victory points, 3 of each other kind) and 24 of each resource.
 - **Turns:** two people act in each. Player 1 rolls and plays as usual, trades included. Then player 2, the third to his left, may build, buy a card, play a card and trade with the bank or a harbour, but not with people. Then both markers move one seat to the left.

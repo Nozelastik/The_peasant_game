@@ -5,7 +5,7 @@
 - Accepted: `.png` `.webp` `.jpg` `.svg` (sounds: `.mp3` `.ogg` `.wav`). Use the name exactly, capitals included.
 - Leave `public/assets/placeholder/` alone. Delete your file and the placeholder comes back.
 - The list is refreshed by `npm start` and on every deploy. If the game is already running, run `npm run assets` and reload.
-- Keep pictures under about 500 KB each so phones load quickly.
+- Keep pictures under about 500 KB each so the game loads quickly.
 
 ## Terrain: `public/assets/tiles/`
 
@@ -36,10 +36,10 @@ The words on development cards are in `public/js/flavour.js`. To style one card,
 
 | File | |
 |---|---|
-| `settlement` `city` `road` `robber` | One picture for everybody. Settlement is square, city 156 × 136, robber 90 × 130, road is a flat horizontal strip 160 × 34 |
+| `settlement` `city` `road` `robber` | One picture for everybody. On the shore the game adds a wooden deck on posts under a building (`deckMarkup` in `board.js`); if you draw a building with a different ground plan, adjust `FOOT` there. Settlement is square, city 156 × 136, robber 90 × 130, road is a flat horizontal strip 160 × 34 |
 | `road-down` | A road pointing straight at you: its top and the cut end. Upright, 40 × 180 |
 | `knight` `knight2` `knight3` | Expansion: a knight of rank 1, 2 and 3, upright, 240 × 348 (the shape matters more than the size). The game lays him down when he sleeps, and adds the badge with his rank |
-| `ship` | A Sailor's Tale, about 6:5. The sails take the player's colour. Shown about 35 px wide |
+| `ship` | A Sailor's Tale, about 6:5, for ships on open water. The sails take the player's colour. Shown about 35 px wide. On the shore the game draws a pier in the player's colour instead (`pierMarkup` in `board.js`) |
 | `pirate` | A Sailor's Tale, no player colour. Shown about 50 px wide |
 | `settlement-red`, `city-blue`, `knight-green`, … | One per player colour: `red` `blue` `green` `orange`, and `white` `purple` for 5 or 6 players |
 

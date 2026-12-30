@@ -52,7 +52,9 @@ const START = {
   red: [[5, 'left'], [16, 'left']],
 };
 
-// The first-game setup for 5 or 6 players, exactly as printed in the 2025 French extension.
+// The first-game setup for 5 or 6 players, as printed in the 2025 French extension. One change here too, to make the colours
+// more even: the 2 and 3 on two wheat hexes have changed places, and so have the 9 and the 8 at the bottom.
+// The extension has [10, 6, 6, 2, 9, 11, 3, 11, 5, 10, 4, 5, 4, 6, 3, 8, 12, 10, 2, 4, 11, 8, 3, 9, 5, 9, 12, 8].
 const BIG = {
   terrain: [
     'brick', 'sheep', 'desert',
@@ -63,7 +65,7 @@ const BIG = {
     'wood', 'wheat', 'wood', 'wheat',
     'brick', 'sheep', 'ore',
   ],
-  numbers: [10, 6, 6, 2, 9, 11, 3, 11, 5, 10, 4, 5, 4, 6, 3, 8, 12, 10, 2, 4, 11, 8, 3, 9, 5, 9, 12, 8],
+  numbers: [10, 6, 6, 3, 9, 11, 3, 11, 5, 10, 4, 5, 4, 6, 3, 8, 12, 10, 2, 4, 11, 8, 2, 8, 5, 9, 12, 9],
   ports: ['any', 'sheep', 'any', 'any', 'brick', 'sheep', 'wood', 'any', 'wheat', 'any', 'ore'],
   portSpots: [[0, 5], [1, 0], [6, 0], [17, 1], [22, 2], [29, 1], [28, 2], [27, 3], [23, 4], [12, 3], [7, 4]],
   // [hex, corner, hex of the road, side of the road], numbered as in geometry.js. The first pays the starting resources.

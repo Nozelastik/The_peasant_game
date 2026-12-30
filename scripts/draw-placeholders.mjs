@@ -165,22 +165,18 @@ const pieces = {
 };
 // shadow and ripples lie on the water, under the piers
 const wake = svg(150, 150, `<ellipse cx="78" cy="128" rx="66" ry="13" fill="#0c2428" opacity=".5"/>` + path('M16 126q12-6 22 0M112 132q12-6 24 0', 'none', '#a9cabb', 3), 'overflow="visible"');
+// A trader with one large sail. The middle of the sail stays empty: the game puts 3:1 or a resource there.
 const boat = svg(150, 150, ''
-  // hull: far rim, inside, near side in two planes, keel shadow
-  + path('M10 88Q40 76 84 78Q124 78 142 72Q132 88 92 96Q44 102 10 88Z', '#4a3018', INK, 4)
-  + path('M28 89Q60 82 118 80Q104 90 82 93Q48 96 28 89Z', '#2a1a0d', 'none', 0)
-  + path('M10 88Q44 102 92 96Q132 88 142 72Q138 106 112 120L44 124Q16 114 10 88Z', '#8a5c33', INK, 4)
-  + path('M92 96Q132 88 142 72Q138 106 112 120L88 122Q96 110 92 96Z', '#5e3c1f', INK, 3)
-  + path('M14 100Q50 112 90 106M20 111Q52 119 88 115M96 105Q124 98 137 88M96 114Q118 109 130 100', 'none', INK, 2.2)
-  + path('M12 90Q46 104 92 98Q130 90 141 75', 'none', '#c79a62', 3)
-  // cargo
-  + path('M34 74l16-5l12 5v13l-14 4l-14-5z', '#a9814c', INK, 3) + path('M34 74l14 5l14-5M48 79v12', 'none', INK, 2.5)
-  + path(blob(108, 80, 9, 10, 10, 0.04), '#c9a867', INK, 3) + path('M103 72q5-6 10 0', 'none', INK, 2.5)
-  // mast, yards, sails that belly out toward the viewer
-  + path('M74 88V6l6 0V88Z', '#6b4524', INK, 2.5) + path('M75 8V88', 'none', '#a77a45', 1.8)
-  + path('M80 12Q134 14 128 62Q116 74 80 66Q96 40 80 12Z', '#f0e4c0', INK, 3.5) + path('M108 18Q134 28 128 62Q120 70 104 70Q120 46 108 18Z', '#c9b88a', 'none', 0) + path('M80 12Q134 14 128 62Q116 74 80 66', 'none', INK, 3.5) + path('M88 30q20 0 34 8M90 48q18 0 36 4', 'none', '#a8956a', 2)
-  + path('M74 16Q34 28 26 66Q48 74 74 66Q62 44 74 16Z', '#dccb9c', INK, 3.5) + path('M74 16Q62 44 74 66Q64 70 56 70Q50 44 74 16Z', '#f0e4c0', 'none', 0) + path('M74 16Q34 28 26 66Q48 74 74 66', 'none', INK, 3.5)
-  + path('M26 66L12 87M128 62L141 73', 'none', INK, 1.8) + path('M77 6L104 0L98 7L104 13L79 13Z', '#a32a22', INK, 2.5), 'overflow="visible"');
+  + path('M8 92Q40 84 78 85Q118 84 142 76Q132 94 92 101Q42 106 8 92Z', '#3b2613', INK, 4)
+  + path('M8 92Q42 106 92 101Q132 94 142 76Q139 110 114 124L42 127Q14 117 8 92Z', '#8a5c33', INK, 4.2)
+  + path('M92 101Q132 94 142 76Q139 110 114 124L88 125.5Q96 113 92 101Z', '#5e3c1f', INK, 3)
+  + path('M13 105Q48 117 90 111M20 116Q50 124 88 119M97 109Q124 103 138 92M96 118Q118 113 131 104', 'none', INK, 2.2)
+  + path('M10 94Q44 108 92 103Q130 95 141 79', 'none', '#c79a62', 3)
+  + path('M72 90V-2h7V90Z', '#6b4524', INK, 3) + path('M12 14Q74 4 138 9L138 15Q74 10 12 21Z', '#7a5230', INK, 3)
+  + path('M18 20Q74 11 132 15Q147 46 133 82Q76 97 20 86Q4 52 18 20Z', '#f3e8c8', INK, 4)
+  + path('M112 14.5Q132 15 132 15Q147 46 133 82Q120 86 104 88Q124 50 112 14.5Z', '#d8c799', 'none', 0) + path('M18 20Q4 52 20 86Q26 87.5 34 88.5Q18 52 28 18.5Z', '#fff9e4', 'none', 0)
+  + path('M18 20Q74 11 132 15Q147 46 133 82Q76 97 20 86Q4 52 18 20Z', 'none', INK, 4)
+  + path('M20 86L16 95M133 82L138 80', 'none', INK, 2.4), 'overflow="visible"');
 
 /* ---------- peasants, 120 x 120 ---------- */
 const hats = [
