@@ -17,8 +17,9 @@ export const SCENARIOS = {
   world: {
     name: 'The New World',
     blurb: 'The open world. A new archipelago every game: settle where you like, sail where you like.',
-    // The rulebook gives 1 VP per new island. 2, as on the other maps, and a smaller home island make sailing worth it.
-    points: 12, bonus: 2, robber: '12',
+    // The rulebook: 1 VP per new island, first to 12. Here 2 VP, as on the other maps, and first to 13. With one island you
+    // still need 11 VP from elsewhere, just like in the book, and those who stay at home need one more.
+    points: 13, bonus: 2, robber: '12',
     note: 'The first settlement on each island where you did not start is worth 2 VP more.',
     // everything is drawn at random, and the players place the harbours
     // home: smallest and largest size of the biggest island. The smaller it is, the sooner people have to sail.

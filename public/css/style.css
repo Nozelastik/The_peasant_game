@@ -185,7 +185,9 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 .spot:hover .mark, .spot:focus-visible .mark, .spot.picked .mark { animation: none; stroke: #fff; filter: brightness(1.35); } .spot:hover .hexmark, .spot.picked .hexmark, .spot:focus-visible .hexmark { fill-opacity: .42; }
 .spot:focus-visible .mark { stroke-width: 7; }
 .ghost { pointer-events: none; } .floating { opacity: .88; animation: bob .9s ease-in-out infinite alternate; } @keyframes bob { from { transform: translateY(-20px); } to { transform: translateY(-10px); } }
-.road.lifted, .ship.lifted { opacity: .35; }
+.road.lifted, .afloat.lifted { opacity: .35; }
+.shade { fill: #0c2428; opacity: .48; }
+.rings ellipse { fill: none; stroke: #b7d6c8; stroke-width: 1.7; opacity: .55; }
 /* A Sailor's Tale */
 .sea .ident { grid-template-columns: 100%; } .sea .own .stock { gap: 7px; justify-content: space-between; } .sea .own .piece { gap: 3px; } .sea .own .piece svg { width: 27px; height: 27px; } .sea .own .piece:first-child svg { width: 32px; height: 10px; } .sea .own .piece b { font-size: 20px; }
 .sea .others .stock { gap: 7px; } .sea .others .piece { gap: 3px; }

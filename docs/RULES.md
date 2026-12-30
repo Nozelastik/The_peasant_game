@@ -97,7 +97,7 @@ A game of its own for 3 or 4 players, after the French edition of Seafarers (202
 
 | Map | VP | Start | Extra VP | Peasant | Knight |
 |---|---|---|---|---|---|
-| The New World | 12 | Anywhere | +2 | (always shuffled) | Land, numbers and robber drawn at random; players place the 10 harbours in turn |
+| The New World | 13 | Anywhere | +2 | (always shuffled) | Land, numbers and robber drawn at random; players place the 10 harbours in turn |
 | New Shores | 14 | Big island | +2 | As printed | Big island and small islands shuffled apart |
 | The Four Islands | 13 | One or two islands | +2 | As printed | Shuffled per island |
 | Into the Fog | 12 | Any land you can see | none | As printed, hidden tiles always shuffled | Shuffled per island |
@@ -120,7 +120,7 @@ House rules in the New World:
 - **Desert:** not offered, there is no desert.
 - **Fortune cards** come from doubles, so they need that rule. The affair works against whoever moved the robber or the pirate. If the plague takes a settlement on a new island, you keep the VP for discovering it.
 
-Where the New World differs from the rulebook on purpose, to send people to sea a little more: a new island is worth 2 VP instead of 1, and the home island has 8 to 12 tiles. With bots that nearly doubled the islands settled (0.6 to 1.05 per game with four players), and games did not get longer.
+Where the New World differs from the rulebook on purpose, to send people to sea a little more: a new island is worth 2 VP instead of 1, the game goes to 13 VP instead of 12, and the home island has 8 to 12 tiles. With one new island you still need 11 VP from elsewhere, as in the book. With bots, four players settle 1.3 islands per game instead of 0.6, in about as many rounds. Bots that sail whenever they can win 27% of the time, bots that stay at home 23%; with three players both win 33%.
 
 Choices the rulebook leaves open, and what the game does:
 

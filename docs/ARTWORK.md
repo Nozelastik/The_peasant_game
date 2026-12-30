@@ -39,7 +39,7 @@ The words on development cards are in `public/js/flavour.js`. To style one card,
 | `settlement` `city` `road` `robber` | One picture for everybody. On the shore the game adds a wooden deck on posts under a building (`deckMarkup` in `board.js`); if you draw a building with a different ground plan, adjust `FOOT` there. Settlement is square, city 156 × 136, robber 90 × 130, road is a flat horizontal strip 160 × 34 |
 | `road-down` | A road pointing straight at you: its top and the cut end. Upright, 40 × 180 |
 | `knight` `knight2` `knight3` | Expansion: a knight of rank 1, 2 and 3, upright, 240 × 348 (the shape matters more than the size). The game lays him down when he sleeps, and adds the badge with his rank |
-| `ship` | A Sailor's Tale, about 6:5, for ships on open water. The sails take the player's colour. Shown about 35 px wide. On the shore the game draws a pier in the player's colour instead (`pierMarkup` in `board.js`) |
+| `ship` | A Sailor's Tale, about 6:5, for ships on open water. The sails take the player's colour. Shown about 35 px wide. On the shore the game draws a pier in the player's colour instead (`shipAt` in `board.js`) |
 | `pirate` | A Sailor's Tale, no player colour. Shown about 50 px wide |
 | `settlement-red`, `city-blue`, `knight-green`, … | One per player colour: `red` `blue` `green` `orange`, and `white` `purple` for 5 or 6 players |
 
@@ -53,8 +53,8 @@ An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted 
 | `board/sea` `board/frame` `board/table` | Water, wooden border, tabletop |
 | `board/token` | The disc under each number |
 | `board/tile-border` | Optional transparent frame drawn over every hex, 600 × 693 |
-| `ports/wake` | Shadow and ripples under each boat |
-| `ports/boat` | The trader at every harbour, 150 × 174, the sail in the upper half. Leave the sail empty: the game writes 3:1 on it, or puts your resource drawing (`cards/wood`…) there. Quays, jetties, player harbours and stilts are drawn in code (`platform` in `board.js`) |
+| `ports/wake` | Ripples around each boat. The game draws the shadow itself, under everything that stands in the water |
+| `ports/boat` | The trader at every harbour, 150 × 174, the sail in the upper half. Leave the sail empty: the game writes 3:1 on it, or puts your resource drawing (`cards/wood`…) there. The game adds a pennant at the top of the mast and the two walkways to the shore, and paints both in the colour of whoever lives at the harbour. Walkways, player piers and stilts are drawn in code (`platform` in `board.js`) |
 | `dice/1` … `dice/6` | Dice faces, square |
 | `dice/ship` `dice/calm` | Expansion: the two faces of the third die |
 | `raid/ship` | Expansion: the King's ship on its track, about square |

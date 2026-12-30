@@ -164,16 +164,16 @@ const pieces = {
   robber: svg(90, 130, `<ellipse cx="46" cy="120" rx="36" ry="9" fill="${INK}" opacity=".45"/>` + path('M12 118Q14 70 28 48Q46 34 62 48Q78 70 80 118Q46 130 12 118Z', '#3a3330', INK, 4) + path('M46 44Q60 70 58 122Q80 122 80 116Q78 70 62 48Z', '#241e1c', 'none', 0) + path('M22 48Q20 10 46 6Q72 10 70 48Q46 66 22 48Z', '#4b413c', INK, 4) + path('M31 44Q30 24 46 22Q62 24 61 44Q46 56 31 44Z', '#15100e', INK, 2.5) + '<circle cx="40" cy="38" r="3.6" fill="#e3b54e"/><circle cx="53" cy="38" r="3.6" fill="#e3b54e"/>' + path('M58 78Q86 74 86 96Q84 114 66 112Q52 108 58 78Z', '#c9a867', INK, 4) + path('M60 80q10 4 18-3', 'none', INK, 3.5) + path('M20 84Q8 78 6 92', 'none', INK, 5), 'overflow="visible"'),
 };
 // shadow and ripples lie on the water, under the piers
-const wake = svg(150, 150, `<ellipse cx="78" cy="128" rx="66" ry="13" fill="#0c2428" opacity=".5"/>` + path('M16 126q12-6 22 0M112 132q12-6 24 0', 'none', '#a9cabb', 3), 'overflow="visible"');
-// A trader with one sail and a pennant, 150 x 174. The middle of the sail stays empty: the game puts 3:1 or a resource there.
+const wake = svg(150, 150, path('M16 126q12-6 22 0M112 132q12-6 24 0', 'none', '#a9cabb', 3), 'overflow="visible"');
+// A trader with one sail, 150 x 174. The middle of the sail stays empty: the game puts 3:1 or a resource there, and a pennant
+// in the owner's colour at the top of the mast.
 // Back to front: the far side of the hull, what is inside, mast and sail, then the near side of the hull in front of them.
 const boat = cut(150, 174, '0 -24 150 174', ''
-  + path('M8 90Q38 77 78 77Q118 76 142 70L141 82Q110 92 78 94Q36 98 8 90Z', '#4a3018', INK, 4)
+  + path('M8 90Q38 77 78 77Q118 76 142 70Q132 96 92 104Q40 110 8 90Z', '#33200f', INK, 4) + path('M10 89Q40 79 78 79.5Q116 79 139 73', 'none', '#6b4726', 3.4)
   + path('M18 90Q46 82 78 82Q112 81 134 77Q116 90 80 94Q42 97 18 90Z', '#2a1a0d', 'none', 0) + path('M30 91Q56 86 80 85.6Q106 85 122 82', 'none', '#6b4726', 2.4)
   + path(blob(105, 78, 9, 10, 10, 0.04), '#c9a867', INK, 3) + path('M100 70q5-6 10 0', 'none', INK, 2.4) + path('M27 82l12-5l12 4v11l-12 3l-12-3z', '#a9814c', INK, 2.8) + path('M27 82l12 4l12-5M39 86v9', 'none', INK, 2.2)
   // the mast stands on the floor of the boat
   + `<ellipse cx="73" cy="92" rx="9" ry="3.4" fill="#120a05"/>` + path('M69.5 92V-15H76.5V92Z', '#6b4524', INK, 3) + path('M71.5 88V-12', 'none', '#a77a45', 1.8)
-  + path('M76-16L101-9.5L92-4L100 2L76 0Z', '#a32a22', INK, 3)
   // the sail is seen a little from the side: tall on the left, lower on the right
   + path('M20 9Q72 11 126 23.5V29Q72 19 20 16Z', '#7a5230', INK, 3)
   + path('M26 15Q74 16.5 120 28Q127 46 117 65Q76 78 28 74Q14 45 26 15Z', '#f1e5c3', INK, 3.8)
