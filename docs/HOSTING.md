@@ -38,9 +38,21 @@ Run `npm run deploy` again after changing artwork.
 
 ## Or publish from GitHub
 
-In the Cloudflare dashboard: **Workers & Pages → Create → Import a repository**, choose `The_peasant_game`, set the production branch, leave the build command empty and use `npx wrangler deploy` as the deploy command. Every push then publishes itself.
+In the Cloudflare dashboard: **Workers & Pages → Create application → GitHub**, choose `The_peasant_game`, then:
+
+- Project name: `the-peasant-game`. It must be the `name` in `wrangler.toml`, or the build fails.
+- Build command: empty. Deploy command: `npx wrangler deploy`.
+- Branch: Cloudflare builds the default branch of the repository, normally `main`. To build another one: **Settings → Build → Branch control**. The branch must contain `wrangler.toml`.
+
+Every push to that branch then publishes itself.
+
+Take a **Worker**, not a **Pages** project. Pages would show the site, but this repository has no online rooms for it.
 
 Deploying in the middle of a game disconnects everybody for a few seconds. They reconnect and carry on.
+
+## Which browsers
+
+Whole games, on one screen and online, have been played by an automatic player in Chrome and in Firefox 136. Safari has not been tried.
 
 ## Cost and housekeeping
 
