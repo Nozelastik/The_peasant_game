@@ -165,20 +165,26 @@ const pieces = {
 };
 // shadow and ripples lie on the water, under the piers
 const wake = svg(150, 150, `<ellipse cx="78" cy="128" rx="66" ry="13" fill="#0c2428" opacity=".5"/>` + path('M16 126q12-6 22 0M112 132q12-6 24 0', 'none', '#a9cabb', 3), 'overflow="visible"');
-// A trader with one large sail and a pennant. The middle of the sail stays empty: the game puts 3:1 or a resource there.
+// A trader with one sail and a pennant, 150 x 174. The middle of the sail stays empty: the game puts 3:1 or a resource there.
+// Back to front: the far side of the hull, what is inside, mast and sail, then the near side of the hull in front of them.
 const boat = cut(150, 174, '0 -24 150 174', ''
-  + path('M8 92Q40 84 78 85Q118 84 142 76Q132 94 92 101Q42 106 8 92Z', '#3b2613', INK, 4)
-  + path('M8 92Q42 106 92 101Q132 94 142 76Q139 110 114 124L42 127Q14 117 8 92Z', '#8a5c33', INK, 4.2)
-  + path('M92 101Q132 94 142 76Q139 110 114 124L88 125.5Q96 113 92 101Z', '#5e3c1f', INK, 3)
-  + path('M13 105Q48 117 90 111M20 116Q50 124 88 119M97 109Q124 103 138 92M96 118Q118 113 131 104', 'none', INK, 2.2)
-  + path('M10 94Q44 108 92 103Q130 95 141 79', 'none', '#c79a62', 3)
+  + path('M8 90Q38 77 78 77Q118 76 142 70L141 82Q110 92 78 94Q36 98 8 90Z', '#4a3018', INK, 4)
+  + path('M18 90Q46 82 78 82Q112 81 134 77Q116 90 80 94Q42 97 18 90Z', '#2a1a0d', 'none', 0) + path('M30 91Q56 86 80 85.6Q106 85 122 82', 'none', '#6b4726', 2.4)
+  + path(blob(105, 78, 9, 10, 10, 0.04), '#c9a867', INK, 3) + path('M100 70q5-6 10 0', 'none', INK, 2.4) + path('M27 82l12-5l12 4v11l-12 3l-12-3z', '#a9814c', INK, 2.8) + path('M27 82l12 4l12-5M39 86v9', 'none', INK, 2.2)
+  // the mast stands on the floor of the boat
+  + `<ellipse cx="73" cy="92" rx="9" ry="3.4" fill="#120a05"/>` + path('M69.5 92V-15H76.5V92Z', '#6b4524', INK, 3) + path('M71.5 88V-12', 'none', '#a77a45', 1.8)
+  + path('M76-16L101-9.5L92-4L100 2L76 0Z', '#a32a22', INK, 3)
   // the sail is seen a little from the side: tall on the left, lower on the right
-  + path('M70 92V-17h7V92Z', '#6b4524', INK, 3) + path('M77-17L104-10L94-4.5L103 2L77-1Z', '#a32a22', INK, 3) + path('M9 7Q72 10 139 25V31Q72 17 9 14.5Z', '#7a5230', INK, 3)
-  + path('M16 14Q76 15 132 29Q141 54 128 79Q78 97 19 91Q1 52 16 14Z', '#f1e5c3', INK, 4)
-  + path('M108 22.5Q120 25.5 132 29Q141 54 128 79Q116 83.5 103 86.8Q122 52 108 22.5Z', '#d3c191', 'none', 0) + path('M16 14Q1 52 19 91Q27 91.8 36 92Q18 52 28 14.6Z', '#fffaea', 'none', 0)
-  + path('M52 15.8Q46 54 56 92M88 19.6Q93 54 86 90', 'none', '#a8956a', 1.6, 'opacity=".45"')
-  + path('M16 14Q76 15 132 29Q141 54 128 79Q78 97 19 91Q1 52 16 14Z', 'none', INK, 4)
-  + path('M19 91L15 98M128 79L138 80', 'none', INK, 2.4));
+  + path('M20 9Q72 11 126 23.5V29Q72 19 20 16Z', '#7a5230', INK, 3)
+  + path('M26 15Q74 16.5 120 28Q127 46 117 65Q76 78 28 74Q14 45 26 15Z', '#f1e5c3', INK, 3.8)
+  + path('M101 23Q111 25.5 120 28Q127 46 117 65Q107 68.5 97 70.8Q112 46 101 23Z', '#d3c191', 'none', 0) + path('M26 15Q14 45 28 74Q34 74.6 41 74.8Q27 45 36 15.4Z', '#fffaea', 'none', 0)
+  + path('M26 15Q74 16.5 120 28Q127 46 117 65Q76 78 28 74Q14 45 26 15Z', 'none', INK, 3.8)
+  + path('M28 74L17 90M117 65L133 78', 'none', INK, 2.2)
+  // the near side
+  + path('M8 90Q42 104 92 99Q132 92 142 70Q139 110 114 124L42 127Q14 117 8 90Z', '#8a5c33', INK, 4.2)
+  + path('M92 99Q132 92 142 70Q139 110 114 124L88 125.5Q96 111 92 99Z', '#5e3c1f', INK, 3)
+  + path('M12 103Q48 116 90 110M19 115Q50 124 88 119M97 108Q124 101 138 88M96 118Q118 113 131 104', 'none', INK, 2.2)
+  + path('M10 92Q44 106 92 101Q130 93 141 74', 'none', '#c79a62', 3.4));
 
 /* ---------- peasants, 120 x 120 ---------- */
 const hats = [

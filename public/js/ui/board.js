@@ -67,23 +67,30 @@ export function createBoard(host, view) {
   const wetFoot = ([x, y]) => reach(x, y) > 1.12 && [0, 5, 10, 15, 20].every(t => reach(x, y + DROP - t) > 1.1);
   // Points along one side of a tile: `out` over the water, `along` the coast (-0.5 to 0.5 is corner to corner).
   const side = e => { const g = GEO.edges[e], h = GEO.hexes[g.hexes.find(x => !wet(x))], a = GEO.vertices[g.a], b = GEO.vertices[g.b]; return (out, along) => [X(g.x + ((g.x - h.x) / 0.866) * out + (b.x - a.x) * along), Y(g.y + ((g.y - h.y) / 0.866) * out + (b.y - a.y) * along) + 2]; };
+  // Which way a coast looks: -1 away from you, up the screen, 1 toward you, 0 to the left or right.
+  const facing = e => { const g = GEO.edges[e], d = g.y - GEO.hexes[g.hexes.find(x => !wet(x))].y; return Math.abs(d) < 0.1 ? 0 : Math.sign(d); };
+  // Jetties lie lower than the land, close to the water. That way one that leads away from you looks level, and not like a ramp.
+  // Seen from this side the land hides the first bit of it.
+  const LOW = 10, START = e => (facing(e) < 0 ? 0.087 + LOW / (U * TILT * 0.866) : 0.085);
   // Every trader lies straight in front of his harbour, at sea in the middle of the hex, so the coasts around it stay free.
   let traders = [];
-  const moor = ports => ports.map(port => { const out = sea ? 0.866 : 0.8, [x, y] = side(port.edge)(out, 0), g = GEO.edges[port.edge], down = g.y - GEO.hexes[g.hexes.find(h => !wet(h))].y; return { ...port, x, y: y + WATER + (sea ? 3 : 0), k: sea ? 0.82 : 0.94, end: down > 0.1 ? 0.57 : down < -0.1 ? 0.43 : sea ? 0.5 : 0.42 }; });
+  const moor = ports => ports.map(port => { const [x, y] = side(port.edge)(sea ? 0.866 : 0.8, 0); return { ...port, x, y: y + WATER + (sea ? 3 : 0), k: sea ? 0.84 : 0.94, end: { '-1': sea ? 0.6 : 0.55, 0: sea ? 0.52 : 0.42, 1: 0.57 }[facing(port.edge)] }; });
   // A flat wooden floor at the height of the land: its shadow on the water, posts, the sides that face you, and the boards.
   // posts: where they stand. A third value makes one stick out above the floor, as at the end of a real jetty.
-  function platform(floor, { posts, boards, paint, slim }) {
+  // low: how far the floor lies below the land.
+  function platform(floor, { posts, boards, paint, slim, low = 0 }) {
+    const H = DROP - low;
     const area = floor.reduce((t, [x, y], i) => { const [u, v] = floor[(i + 1) % floor.length]; return t + x * v - u * y; }, 0), T = 6.5;
     const sides = floor.map((q, i) => [q, floor[(i + 1) % floor.length]]).filter(([q, r]) => (area > 0 ? q[0] - r[0] : r[0] - q[0]) > 0.5).sort((m, n) => m[0][1] + m[1][1] - n[0][1] - n[1][1]);
     const face = ([q, r]) => { const [m, n] = q[0] < r[0] ? [q, r] : [r, q]; return `<polygon points="${pts([m, n, [n[0], n[1] + T], [m[0], m[1] + T]])}" fill="${n[1] > m[1] + 2 ? '#8a6138' : n[1] < m[1] - 2 ? '#553820' : '#6d4a29'}" stroke="#1d1712" stroke-width="2.2" stroke-linejoin="round"/>`; };
     const front = ([x, y]) => sides.some(([[a, b], [c, d]]) => { const k = ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1); return k > -0.08 && k < 1.08 && Math.hypot(a + (c - a) * k - x, b + (d - b) * k - y) < 3; });
-    const ring = ([x, y]) => `<ellipse cx="${x}" cy="${y + DROP}" rx="8" ry="3.2" fill="none" stroke="#b7d6c8" stroke-width="1.7" opacity=".55"/>`;
-    const post = ([x, y], top) => `<path d="M${x} ${y + top}V${y + DROP}" stroke="#1d1712" stroke-width="${slim ? 6 : 7.2}" stroke-linecap="round"/><path d="M${x - 0.6} ${y + top}V${y + DROP - 0.6}" stroke="#87603a" stroke-width="${slim ? 2.8 : 3.6}" stroke-linecap="round"/><path d="M${x + 1.3} ${y + top + 2}V${y + DROP - 1}" stroke="#4c321b" stroke-width="1.3"/>${top < 0 ? `<ellipse cx="${x - 0.3}" cy="${y + top}" rx="2" ry="1.2" fill="#d9b27c"/>` : ''}`;
+    const ring = ([x, y]) => `<ellipse cx="${x}" cy="${y + H}" rx="8" ry="3.2" fill="none" stroke="#b7d6c8" stroke-width="1.7" opacity=".55"/>`;
+    const post = ([x, y], top) => `<path d="M${x} ${y + top}V${y + H}" stroke="#1d1712" stroke-width="${slim ? 6 : 7.2}" stroke-linecap="round"/><path d="M${x - 0.6} ${y + top}V${y + H - 0.6}" stroke="#87603a" stroke-width="${slim ? 2.8 : 3.6}" stroke-linecap="round"/><path d="M${x + 1.3} ${y + top + 2}V${y + H - 1}" stroke="#4c321b" stroke-width="1.3"/>${top < 0 ? `<ellipse cx="${x - 0.3}" cy="${y + top}" rx="2" ry="1.2" fill="#d9b27c"/>` : ''}`;
     const line = ([p, q], c, w, o = 1) => `<path d="M${p[0]} ${p[1]}L${q[0]} ${q[1]}" stroke="${c}" stroke-width="${w}" opacity="${o}"/>`;
     const stand = posts.filter(wetFoot).sort((a, b) => a[1] - b[1]), near = stand.filter(q => q[2] && front(q)), far = stand.filter(q => !near.includes(q));
-    return `<polygon points="${pts(floor.map(([x, y]) => [x + 4, y + DROP]))}" fill="#0c2428" opacity=".38"/>${stand.map(ring).join('')}${far.map(q => post(q, q[2] ? -6 : 2)).join('')}${sides.map(face).join('')}
+    return `<g transform="translate(0 ${low})"><polygon points="${pts(floor.map(([x, y]) => [x + 4, y + H]))}" fill="#0c2428" opacity=".38"/>${stand.map(ring).join('')}${far.map(q => post(q, q[2] ? -6 : 2)).join('')}${sides.map(face).join('')}
       <polygon points="${pts(floor)}" fill="#b98f5b" stroke="#1d1712" stroke-width="2.4" stroke-linejoin="round"/>${paint ? `<polygon points="${pts(paint)}" fill="var(--c)"/><polygon points="${pts(paint)}" fill="none" stroke="var(--c-dark)" stroke-width="1.6"/>` : ''}
-      ${boards.map(b => line(b, paint ? 'var(--c-dark)' : '#1d1712', paint ? 2.3 : 1.5, paint ? 1 : 0.5)).join('')}${sides.map(m => line(m, '#ecca94', 1.5, 0.65)).join('')}${near.map(q => post(q, -6)).join('')}`;
+      ${boards.map(b => line(b, paint ? 'var(--c-dark)' : '#1d1712', paint ? 2.3 : 1.5, paint ? 1 : 0.5)).join('')}${sides.map(m => line(m, '#ecca94', 1.5, 0.65)).join('')}${near.map(q => post(q, -6)).join('')}</g>`;
   }
 
   /* ----- the land: redrawn only when a tile is turned over or a harbour is placed ----- */
@@ -102,10 +109,11 @@ export function createBoard(host, view) {
   traders = moor(view.ports);
   for (const { edge, type, k, x, y, end } of traders) {
     // the quay hugs the coast like a piece of a ring, so its ends are cut at the angle of the corner
-    const a = side(edge), up = end === 0.43, q = 0.15, w = 0.08, head = (o, k) => [...a(o, k), 1], tip = o => 0.5 + 0.577 * o, any = type === 'any', boards = [-0.45, -0.35, -0.25, -0.15, -0.05, 0.05, 0.15, 0.25, 0.35, 0.45].map(k => [a(0, k), a(q, k * (1 + 1.1 * q))]).concat([0.2, 0.27, 0.34, 0.41, 0.48].filter(k => k < end - 0.03).map(k => [a(k, -w), a(k, w)]));
-    wood.push([platform([a(-0.03, -tip(-0.03)), a(q, -tip(q)), a(q, -w), a(end, -w), a(end, w), a(q, w), a(q, tip(q)), a(-0.03, tip(-0.03))], { boards, posts: [...(up ? [] : [a(q - 0.01, -tip(q) + 0.05), a(q - 0.01, -0.28), a(q - 0.01, 0.28), a(q - 0.01, tip(q) - 0.05)]), head(end - 0.02, -w), head(end - 0.02, w)] }), Y(GEO.edges[edge].y)]);
+    const a = side(edge), q = 0.15, w = 0.08, from = START(edge), tip = o => 0.5 + 0.577 * o, any = type === 'any', line = Y(GEO.edges[edge].y), row = (l, f) => l.map(f);
+    wood.push([platform([a(from, -w), a(end, -w), a(end, w), a(from, w)], { low: LOW, boards: row([0.13, 0.2, 0.27, 0.34, 0.41, 0.48, 0.55].filter(k => k > from + 0.03 && k < end - 0.03), k => [a(k, -w), a(k, w)]), posts: [[...a(end - 0.02, -w), 1], [...a(end - 0.02, w), 1]] }), line - 0.2]);
+    wood.push([platform([a(-0.03, -tip(-0.03)), a(q, -tip(q)), a(q, tip(q)), a(-0.03, tip(-0.03))], { boards: row([-0.45, -0.35, -0.25, -0.15, -0.05, 0.05, 0.15, 0.25, 0.35, 0.45], k => [a(0, k), a(q, k * (1 + 1.1 * q))]), posts: facing(edge) < 0 ? [] : row([-0.3, 0.3], k => a(q - 0.01, k)) }), line]);
     // the sail is seen a little from the side: its left edge is nearer
-    wood.push([`<g class="port" transform="translate(${x} ${y}) scale(${k})"><title>${any ? 'Harbour: trade any 3 alike for 1' : `Harbour: trade 2 ${RES_NAME[type]} for 1`}</title><image href="${url('ports/wake')}" x="-46" y="-66" width="92" height="92"/><image href="${url('ports/boat')}" x="-46" y="-80.7" width="92" height="106.7"/><g transform="translate(-2 -34) matrix(.92 .02 0 1 0 0)">${any ? '<text y="10" text-anchor="middle" class="port-label">3:1</text>' : `<image href="${url('cards/' + type)}" x="-31" y="-25" width="62" height="50"/>`}</g></g>`, y]);
+    wood.push([`<g class="port" transform="translate(${x} ${y}) scale(${k})"><title>${any ? 'Harbour: trade any 3 alike for 1' : `Harbour: trade 2 ${RES_NAME[type]} for 1`}</title><image href="${url('ports/wake')}" x="-46" y="-66" width="92" height="92"/><image href="${url('ports/boat')}" x="-46" y="-80.7" width="92" height="106.7"/><g transform="translate(-1.5 -40) matrix(.92 .02 0 1 0 0)">${any ? '<text y="8" text-anchor="middle" class="port-label">3:1</text>' : `<image href="${url('cards/' + type)}" x="-22" y="-18" width="44" height="36"/>`}</g></g>`, y]);
   }
   L('land').innerHTML = s; s = '';
   L('piers').querySelectorAll('.harbour').forEach(e => e.remove());
@@ -138,13 +146,15 @@ export function createBoard(host, view) {
   let onknight = () => {};
   let robber = null, pirate = null;
   const vars = c => Object.entries(paint(c)).map(([k, v]) => `${k}:${v}`).join(';');
+  // A road that runs toward you from a city starts further down, clear of its walls.
+  const cityAbove = (e, v = view) => { const { a, b } = GEO.edges[e], up = GEO.vertices[a].y < GEO.vertices[b].y ? a : b; return v.buildings[up]?.type === 'city'; };
   function roadMarkup(e, colour) {
-    const a = GEO.vertices[GEO.edges[e].a], b = GEO.vertices[GEO.edges[e].b];
+    const a = GEO.vertices[GEO.edges[e].a], b = GEO.vertices[GEO.edges[e].b], cut = cityAbove(e);
     let [x1, y1, x2, y2] = [X(a.x), top(a.y), X(b.x), top(b.y)]; if (x1 > x2) [x1, y1, x2, y2] = [x2, y2, x1, y1];
-    const len = Math.hypot(x2 - x1, y2 - y1) * 0.72, ang = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+    const len = Math.hypot(x2 - x1, y2 - y1) * (cut ? 0.42 : 0.72), mid = cut ? (y1 < y2 ? 0.665 : 0.335) : 0.5, ang = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
     // straight up and down the screen: it points at you, so you see its top and the cut end nearest you
-    if (Math.abs(x2 - x1) < 1) { const y0 = Math.min(y1, y2) + 5, l = Math.abs(y2 - y1) - 6; return `<g transform="translate(${x1} ${y0})"><rect x="-9" y="6" width="22" height="${l}" rx="5" fill="#1d1712" opacity=".35"/><g transform="translate(-9 0)">${pieceSVG('road-down', colour, 18, l, true)}</g></g>`; }
-    return `<g transform="translate(${(x1 + x2) / 2} ${(y1 + y2) / 2 - 3}) rotate(${ang})"><rect x="${-len / 2}" y="-3" width="${len}" height="15" rx="6" fill="#1d1712" opacity=".4"/><g transform="translate(${-len / 2} -10)">${pieceSVG('road', colour, len, 19, true)}</g></g>`;
+    if (Math.abs(x2 - x1) < 1) { const y0 = Math.min(y1, y2) + (cut ? 21 : 5), l = Math.abs(y2 - y1) - (cut ? 22 : 6); return `<g transform="translate(${x1} ${y0})"><rect x="-9" y="6" width="22" height="${l}" rx="5" fill="#1d1712" opacity=".35"/><g transform="translate(-9 0)">${pieceSVG('road-down', colour, 18, l, true)}</g></g>`; }
+    return `<g transform="translate(${x1 + (x2 - x1) * mid} ${y1 + (y2 - y1) * mid - 3}) rotate(${ang})"><rect x="${-len / 2}" y="-3" width="${len}" height="15" rx="6" fill="#1d1712" opacity=".4"/><g transform="translate(${-len / 2} -10)">${pieceSVG('road', colour, len, 19, true)}</g></g>`;
   }
   // A building on the shore is wider than the land under it. What sticks out stands on a wooden deck, and the deck on posts
   // in the water. The deck follows the walls of the building (these are its corners on the ground: left, front, right, back),
@@ -152,9 +162,12 @@ export function createBoard(host, view) {
   const FOOT = { settlement: [[-17, 4], [0, 11], [17.5, 3], [0.5, -4]], city: [[-40, 3], [-10, 17], [40, 5], [10, -9]] };
   const shore = v => (sea ? GEO.vertices[v].hexes.some(wet) : GEO.vertices[v].hexes.length < 3);
   const grown = (type, k) => { const f = FOOT[type], cx = (f[0][0] + f[2][0]) / 2, cy = (f[0][1] + f[2][1]) / 2; return f.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]); };
-  function deckMarkup(v, type) {
+  // Posts are left out where a harbour already has its own.
+  const harbourAt = (v, e) => v.ports.some(p => p.edge === e) || (!!v.ships?.[e] && GEO.edges[e].hexes.some(h => !wet(h)));
+  function deckMarkup(v, type, harbours) {
     const q = GEO.vertices[v], big = type === 'city', [l, f, r, b] = grown(type, big ? 1.2 : 1.5).map(([x, y]) => [X(q.x) + x, Y(q.y) - 3 + y]), n = big ? 7 : 4;
-    return platform([l, f, r, b], { posts: big ? [b, mix(b, l, 0.5), mix(b, r, 0.5), l, r, mix(l, f, 0.5), mix(f, r, 0.34), mix(f, r, 0.67), f] : [b, l, r, f], boards: Array.from({ length: n - 1 }, (_, i) => [mix(l, b, (i + 1) / n), mix(f, r, (i + 1) / n)]) });
+    const taken = p => harbours.some(e => { const g = GEO.edges[e], [ox, oy] = side(e)(0, 0), [ux, uy] = side(e)(1, 0), [tx, ty] = side(e)(0, 1), dx = p[0] - ox, dy = p[1] - oy, ax = ux - ox, ay = uy - oy, bx = tx - ox, by = ty - oy, det = ax * by - ay * bx, out = (dx * by - dy * bx) / det, along = (ax * dy - ay * dx) / det, port = view.ports.some(p => p.edge === e); return g && out > -0.1 && out < 0.75 && Math.abs(along) < (port ? 0.62 : 0.3); });
+    return platform([l, f, r, b], { posts: (big ? [b, l, r, mix(f, r, 0.5), f] : [b, l, r, f]).filter(p => !taken(p)), boards: Array.from({ length: n - 1 }, (_, i) => [mix(l, b, (i + 1) / n), mix(f, r, (i + 1) / n)]) });
   }
   function buildMarkup(v, type, colour) {
     const q = GEO.vertices[v], [w, hh] = type === 'city' ? [86, 75] : [46, 46];
@@ -174,13 +187,13 @@ export function createBoard(host, view) {
   }
   // On the shore a ship is drawn as a pier with planks in its owner's colour. On open water it is a boat.
   // It stands in the middle of its coast. With a trading harbour there it takes the place of the jetty that leads to the
-  // trader; next to one it is shorter, so that nothing overlaps.
-  function pierMarkup(e, from = -0.06) {
-    const g = GEO.edges[e], a = side(e), own = traders.find(t => t.edge === e), beside = traders.some(t => GEO.edges[t.edge].hexes.some(h => wet(h) && g.hexes.includes(h))), end = own ? own.end : beside ? 0.27 : 0.42, w = 0.1, r = 0.026;
-    return platform([a(from, -w), a(end, -w), a(end, w), a(from, w)], { slim: true, posts: [...(end > 0.35 ? [a(0.2, -w + 0.012), a(0.2, w - 0.012)] : []), [...a(end - 0.02, -w), 1], [...a(end - 0.02, w), 1]], boards: [0.09, 0.16, 0.23, 0.3, 0.37, 0.44].filter(k => k < end - 0.05).map(k => [a(k, r - w), a(k, w - r)]), paint: [a(from, r - w), a(end - r, r - w), a(end - r, w - r), a(from, w - r)] });
+  // trader; above one it is shorter, so that nothing overlaps.
+  function pierMarkup(e) {
+    const g = GEO.edges[e], a = side(e), own = traders.find(t => t.edge === e), beside = facing(e) > 0 && traders.some(t => GEO.edges[t.edge].hexes.some(h => wet(h) && g.hexes.includes(h))), from = START(e), end = own ? own.end : beside ? 0.25 : facing(e) < 0 ? 0.54 : 0.44, w = 0.1, r = 0.026;
+    return platform([a(from, -w), a(end, -w), a(end, w), a(from, w)], { slim: true, low: LOW, posts: [[...a(end - 0.02, -w), 1], [...a(end - 0.02, w), 1]], boards: [0.13, 0.2, 0.27, 0.34, 0.41, 0.48, 0.55].filter(k => k > from + 0.03 && k < end - 0.05).map(k => [a(k, r - w), a(k, w - r)]), paint: [a(from, r - w), a(end - r, r - w), a(end - r, w - r), a(from, w - r)] });
   }
-  function shipMarkup(e, colour, from) {
-    if (GEO.edges[e].hexes.some(h => !wet(h))) return pierMarkup(e, from);
+  function shipMarkup(e, colour) {
+    if (GEO.edges[e].hexes.some(h => !wet(h))) return pierMarkup(e);
     const [x, y] = berth(e);
     return `<g transform="translate(${x} ${y})"><ellipse cx="1" cy="9" rx="31" ry="9" fill="#0c2428" opacity=".55"/><g transform="translate(-31 -45)">${pieceSVG('ship', colour, 62, 58)}</g></g>`;
   }
@@ -197,25 +210,27 @@ export function createBoard(host, view) {
   function insertPiece(el, y, layer = 'pieces') { el.dataset.y = y; const box = L(layer), after = [...box.children].find(c => +c.dataset.y > y); box.insertBefore(el, after || null); }
 
   function render(v, quiet) {
-    if (landKey(v) !== landNow) { view = v; drawLand(v); }
+    view = v; if (landKey(v) !== landNow) drawLand(v);
     const colour = p => (p < 0 ? v.idle : v.players[p].colour);      // -1: an empty house, see layOut in rules.js
     svg.querySelectorAll('[data-land]').forEach(e => e.classList.toggle('dry', v.droughts.some(d => d.res === e.dataset.land)));
     for (const [at, b] of builds) if (!v.buildings[at]) { b.el.remove(); b.deck?.remove(); builds.delete(at); }        // taken by the plague
     for (const [e, el] of roads) if (v.roads[e] === undefined) { el.remove(); roads.delete(e); }      // moved, or lost
     // Roads and houses share one layer, back to front, so a road running toward you passes in front of its house.
-    for (const [e, p] of Object.entries(v.roads)) if (!roads.has(e)) { const el = g(roadMarkup(+e, colour(p)), { style: vars(colour(p)), class: 'road' }); roads.set(e, el); insertPiece(el, Y(GEO.edges[e].y)); if (!quiet) drop(el); }
+    for (const [e, p] of Object.entries(v.roads)) {
+      const cut = String(cityAbove(+e)), old = roads.get(e); if (old?.dataset.cut === cut) continue;      // redrawn when a city goes up, or falls, at its upper end
+      old?.remove(); const el = g(roadMarkup(+e, colour(p)), { style: vars(colour(p)), class: 'road', 'data-cut': cut }); roads.set(e, el); insertPiece(el, Y(GEO.edges[e].y)); if (!quiet && !old) drop(el);
+    }
     for (const [at, b] of Object.entries(v.buildings)) {
       const old = builds.get(at);
       if (old?.type === b.type) continue;
       old?.el.remove(); old?.deck?.remove();
       const el = g(buildMarkup(+at, b.type, colour(b.p)), { style: vars(colour(b.p)), class: 'building' });
-      const deck = shore(at) ? g(deckMarkup(+at, b.type), { class: 'deck' }) : null; if (deck) { insertPiece(deck, Y(GEO.vertices[at].y), 'piers'); if (!quiet && !reduced()) deck.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 }); }
-      builds.set(at, { type: b.type, el, deck }); insertPiece(el, Y(GEO.vertices[at].y)); if (!quiet) drop(el);
+      builds.set(at, { type: b.type, el }); insertPiece(el, Y(GEO.vertices[at].y)); if (!quiet) drop(el);
     }
     if (sea) {
       const gone = [...ships].filter(([e, x]) => v.ships[e]?.p !== x.p); for (const [e, x] of gone) { x.el.remove(); ships.delete(e); }
       for (const [e, { p }] of Object.entries(v.ships)) if (!ships.has(e)) {
-        const el = g(shipMarkup(+e, colour(p)), { style: vars(colour(p)), class: 'ship' }), [x, y] = berth(+e), from = gone.find(([, o]) => o.p === p); ships.set(e, { p, el }); if (GEO.edges[e].hexes.some(h => !wet(h))) insertPiece(el, Y(GEO.edges[e].y) + 1, 'piers'); else insertPiece(el, y - WATER + 2);
+        const el = g(shipMarkup(+e, colour(p)), { style: vars(colour(p)), class: 'ship' }), [x, y] = berth(+e), from = gone.find(([, o]) => o.p === p); ships.set(e, { p, el }); if (GEO.edges[e].hexes.some(h => !wet(h))) insertPiece(el, Y(GEO.edges[e].y) - 0.1, 'piers'); else insertPiece(el, y - WATER + 2);
         if (!quiet && from) { const [fx, fy] = berth(+from[0]); if (!reduced()) el.animate([{ transform: `translate(${fx - x}px,${fy - y}px)` }, { transform: 'none' }], { duration: 900, easing: 'ease-in-out' }); } else if (!quiet) drop(el);
       }
       for (const [at, el] of gifts) if (!v.bonus[at]) { el.remove(); gifts.delete(at); }
@@ -225,6 +240,12 @@ export function createBoard(host, view) {
         const el = g(`<g><g transform="scale(${k})">${pirateMarkup}</g></g>`, { class: 'robber', transform: `translate(${x} ${y})` }); pirate = { at: v.pirate, el }; insertPiece(el, y);
         if (from && !quiet && !reduced()) el.firstChild.animate([{ transform: `translate(${from[0] - x}px,${from[1] - y}px)` }, { transform: 'none' }], { duration: 1000, easing: 'ease-in-out' });
       }
+    }
+    for (const [at, b] of builds) {
+      if (!shore(at)) continue;
+      const near = GEO.vertices[at].edges.filter(e => harbourAt(v, e)), look = b.type + near; if (b.look === look) continue;
+      const fresh = !b.deck; b.deck?.remove(); b.look = look; b.deck = g(deckMarkup(+at, b.type, near), { class: 'deck' }); insertPiece(b.deck, Y(GEO.vertices[at].y), 'piers');
+      if (fresh && !quiet && !reduced()) b.deck.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
     }
     const men = v.knights || {}, left = [...knights].filter(([at, k]) => men[at]?.p !== k.p).map(([at, k]) => ({ at: +at, p: k.p }));
     for (const [at, k] of knights) { const now = men[at]; if (!now || k.look !== `${now.p}.${now.level}.${now.awake}`) { k.el.remove(); if (!now) knights.delete(at); } }
@@ -276,7 +297,7 @@ export function createBoard(host, view) {
     if (kind === null || kind === 'none') return;          // 'none': mark the choice, but draw no new piece
     let m;
     if (kind === 'pirate') { const [x, y, k] = pirateAt(id); m = `<g transform="translate(${x} ${y}) scale(${k})">${pirateMarkup}</g>`; }
-    else if (kind === 'ship') m = shipMarkup(id, colour, 0.02);
+    else if (kind === 'ship') m = shipMarkup(id, colour);
     else if (kind === 'hex') { const [x, y] = robberAt(id); m = `<g transform="translate(${x - 24} ${y - 58})">${pieceSVG('robber', null, 48, 69)}</g>`; } else m = kind === 'knight' || kind === 'move' ? knightMarkup(id, colour, rank, true) : kind === 'road' ? roadMarkup(id, colour) : buildMarkup(id, kind, colour);
     box.append(g(m, { class: 'floating', style: colour ? vars(colour) : '' }));
   }

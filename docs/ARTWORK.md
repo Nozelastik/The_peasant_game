@@ -54,7 +54,7 @@ An `.svg` can use `var(--c)`, `var(--c-lit)` and `var(--c-dark)` and be painted 
 | `board/token` | The disc under each number |
 | `board/tile-border` | Optional transparent frame drawn over every hex, 600 × 693 |
 | `ports/wake` | Shadow and ripples under each boat |
-| `ports/boat` | The trader at every harbour, 150 × 174, sail in the middle of the picture. Leave the sail empty: the game writes 3:1 on it, or puts your resource drawing (`cards/wood`…) there. Quays, jetties, player harbours and stilts are drawn in code (`platform` in `board.js`) |
+| `ports/boat` | The trader at every harbour, 150 × 174, the sail in the upper half. Leave the sail empty: the game writes 3:1 on it, or puts your resource drawing (`cards/wood`…) there. Quays, jetties, player harbours and stilts are drawn in code (`platform` in `board.js`) |
 | `dice/1` … `dice/6` | Dice faces, square |
 | `dice/ship` `dice/calm` | Expansion: the two faces of the third die |
 | `raid/ship` | Expansion: the King's ship on its track, about square |
