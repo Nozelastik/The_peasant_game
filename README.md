@@ -1,25 +1,61 @@
-# The Peasant Game — Offline HTML foundation
+# The Peasant Game
 
-This is a clean, framework-free HTML/CSS/JavaScript rebuild intended for Cloudflare Pages. It does not reuse the old React/Vite app or its local-only server.
+A browser board game for 2 to 6 players: online rooms with a join code, or pass and play on one screen. With an optional expansion, The King's Revenge: knights defend the island together, block roads and push each other around, and the weakest defender loses a city.
 
-## Run offline
+| I want to… | Read |
+|---|---|
+| Put it online for free | [docs/HOSTING.md](docs/HOSTING.md) |
+| Replace the artwork, sounds or animations | [docs/ARTWORK.md](docs/ARTWORK.md) |
+| Read or change the modes and house rules | [docs/RULES.md](docs/RULES.md) |
 
-1. Keep `index.html`, `styles.css`, `game.js`, the two background JPGs, and `public/audio/` together.
-2. Open `index.html` in a modern browser. For the most reliable audio behavior, serve the folder with any static local server (for example `python3 -m http.server 8080`) and open `http://localhost:8080`.
+A second game, A Sailor's Tale, adds ships, a pirate and islands to claim, for 3 or 4 players. All modes are described in [docs/RULES.md](docs/RULES.md).
 
-## Current foundation
+## Run it on your computer
 
-- Intro screen and proclamation sequence.
-- Separate intro and narration background image paths: `peasant game intro image.jpg` and `peasant game war.jpg`.
-- Sound toggle and intro / mob / game music.
-- 2–4 player local pass-and-play setup.
-- 19-tile board, dice roll, basic resource collection, turn rotation, and prototype build-cost checks.
-- No accounts, server, or internet connection required for the offline prototype.
+Needs [Node.js](https://nodejs.org) 22 or newer.
 
-## Important limitations
+    npm install
+    npm start          # then open http://localhost:8787
 
-This is an early playable interface foundation, not a complete Catan rules implementation. Board placement is currently a simplified tile selection; settlement/road adjacency, ports, robber/discard rules, development cards, trading, victory scoring, and online multiplayer still need implementation. Some UI actions are intentionally marked as prototype behavior. The two requested JPG backgrounds must be present at the root with the exact filenames above. Audio files are under `public/audio/`.
+This runs the website and the online rooms together. Open it in two browser windows to play against yourself.
 
-## Cloudflare Pages
+## Where things are
 
-Deploy the folder as a static site with the repository root as the build output directory and no build command. Multiplayer will require a separate Cloudflare Worker with Durable Objects; it is not part of this offline-only foundation.
+    public/js/engine/   the rules. No graphics, no network. Shared by browser and server
+      config.js         costs, limits, terrain, decks, game modes
+      fortune.js        the fortune cards: text, copies, effects
+      rules.js          every rule, and what each player is allowed to see
+      sea.js            A Sailor's Tale: laying out its maps, questions about ships
+      scenarios.js      A Sailor's Tale: the printed maps
+    public/js/effects.js    one animation per game event
+    public/js/flavour.js    every joke, log line and the narration
+    public/js/ui/       board, cards, dice, table, screens, sound
+    public/js/net/      local game, online connection
+    public/assets/      artwork (placeholder/ is what you replace)
+    worker/worker.js    the online rooms (one Cloudflare Durable Object per room)
+
+The server decides everything online. Browsers send intentions, the server checks them against `rules.js` and sends each player only what they may see.
+
+## Tests
+
+    npm test               rules, plus a few hundred complete simulated games
+    npm run test:online    real rooms on Cloudflare's local runtime
+    npm run test:browser   full games played by clicking (first: npm i --no-save playwright). About ten minutes; PART=sea runs one part
+    npm run simulate       game length and seat fairness
+
+## Rule decisions the brief left open
+
+- If the bank cannot pay everyone owed a resource, nobody gets it. If only one player is owed, they get what is left.
+- Any development card may be played before rolling. You can only win on your own turn.
+- Longest Road: ties keep the holder. If the holder loses it and others tie, nobody has it.
+- Every trade involves the player whose turn it is. Others may make them an offer. An open offer lets the offerer choose among those who accept.
+- Online turn order is drawn by lot.
+- If someone is offline for 15 seconds on their turn, others can play that step for them: the smallest legal move, never building or trading.
+
+## Known limits
+
+- **The beginner setup is even, but only as far as bots can tell.** The rulebook's numbers favoured red (32 to 36% of 4-player games), so two pairs were swapped, see [docs/RULES.md](docs/RULES.md). Since then, over 3,000 games with each of two kinds of bot: red 24 and 27%, orange 25 and 28%, green 24 and 25%, blue 27 and 20%. With three players, where red sits out, every colour wins 29 to 38%. Knight mode came out at 23 to 27% per seat.
+- **The expansion was balanced with bots, not people.** With them a game takes about as long as without it (18 to 20 rounds with four on the beginner map), the island holds about 8 attacks in 10, and a player who never defends wins less often than the others (18 to 20% against about 27%). A bot that picks fights all the time wins 11 to 14%. When everybody does, a game takes about 5 rounds longer. Bots hardly use knights to block and never bluff or gang up; people will. The dials are in `REVENGE` in `config.js`.
+- **The Peasant map for 5 and 6 is more even than the printed one, not perfectly even.** Two pairs of numbers were swapped after trying every single swap and 68 pairs of swaps. Averaged over two kinds of bot, 1,500 games each, with six players (17% would be fair): red 13, blue 16, orange 16, green 15, white 19, purple 20%. As printed: 11, 16, 20, 11, 17, 25%. The two bots disagree about white (14 and 25%), so watch that one.
+- Anyone with the room code can claim the seat of a player who is offline by typing that name. That is what makes reconnecting from another device easy; it assumes friends.
+- Offline play has sound effects but no music.
