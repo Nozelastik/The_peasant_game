@@ -40,6 +40,24 @@ function knightAction(s, p, me, rng, style) {
   }
   return null;
 }
+// A Sailor's Tale: heads for the best free corner it can reach, by road or by ship.
+const fits = (s, v) => R.zoneAt(s, v) !== null && !s.buildings[v] && geoOf(s).vertices[v].adj.every(a => !s.buildings[a]);
+function route(s, p) {
+  const geo = geoOf(s), me = s.players[p], bonus = R.rulesOf(s).sea.bonus, steps = [...R.legalRoads(s, p).map(at => ({ what: 'road', at })), ...R.legalShips(s, p).map(at => ({ what: 'ship', at }))];
+  const far = new Map(), worth = v => (fits(s, v) ? cornerValue(s, v) + (me.isles.includes(R.zoneAt(s, v)) ? 0 : bonus * 4) : geo.vertices[v].hexes.some(h => s.hexes[h].terrain === 'fog') ? 8 : 0);
+  let best = null;
+  for (const st of steps) {
+    const { a, b } = geo.edges[st.at], mine = v => geo.vertices[v].edges.some(e => (st.what === 'road' ? s.roads[e] === p : s.ships[e]?.p === p)) || s.buildings[v]?.p === p;
+    for (const from of [a, b].filter(v => !mine(v))) {
+      const seen = new Map([[from, 0]]), todo = [from];
+      while (todo.length) {
+        const v = todo.shift(), d = seen.get(v), w = worth(v); if (w) { const score = w - 3.2 * d; if (!best || score > best.score) best = { ...st, score, goal: v, d: d + 1 }; }
+        if (d < 6) for (const e of geo.vertices[v].edges) { const n = geo.edges[e].a === v ? geo.edges[e].b : geo.edges[e].a, sea = geo.edges[e].hexes.some(h => s.hexes[h].terrain === 'sea'), land = geo.edges[e].hexes.some(h => !['sea', 'fog'].includes(s.hexes[h].terrain)); if (!seen.has(n) && s.roads[e] === undefined && !s.ships[e] && (st.what === 'road' ? land : sea)) { seen.set(n, d + 1); todo.push(n); } }
+      }
+    }
+  }
+  return best;
+}
 // A greedy but legal player, used to run whole games from start to finish.
 export function botAction(s, p, rng, style = 'normal') {
   const me = s.players[p];
@@ -58,16 +76,24 @@ export function botAction(s, p, rng, style = 'normal') {
       return a;
     }
   }
+  if (s.ships) {
+    if (s.phase === 'setupRoad') { const ships = R.legalShips(s, p); if (ships.length && rng() < 0.5) return { type: 'placeRoad', at: ships[Math.floor(rng() * ships.length)], ship: true }; }
+    if (s.phase === 'robber' && rng() < 0.5) { const at = R.pirateSpots(s), hit = at.filter(h => geoOf(s).hexes[h].edges.some(e => s.ships[e] && s.ships[e].p !== p)), l = hit.length ? hit : at; return { type: 'movePirate', at: l[Math.floor(rng() * l.length)] }; }
+    if (s.phase === 'freeRoads') { const go = route(s, p); if (go) return { type: 'build', what: go.what, at: go.at }; const e = R.legalRoads(s, p), f = R.legalShips(s, p); return e.length ? { type: 'build', what: 'road', at: e[0] } : { type: 'build', what: 'ship', at: f[0] }; }
+  }
   if (s.phase === 'freeRoads') { const e = R.legalRoads(s, p); return { type: 'build', what: 'road', at: e[Math.floor(rng() * e.length)] }; }
   if (s.phase !== 'main') return autoAction(s, p, rng);
   const guard = R.hasRaid(s) && knightAction(s, p, me, rng, style); if (guard) return guard;
+  if (s.ships && rng() < 0.15) { const m = R.movableShips(s, p); if (m.length) { const from = m[Math.floor(rng() * m.length)], to = R.shipTargets(s, p, from); return { type: 'moveShip', from, to: to[Math.floor(rng() * to.length)] }; } }
   const best = l => l.sort((a, b) => cornerValue(s, b) - cornerValue(s, a))[0];
   const cities = R.legalCities(s, p), sett = R.legalSettlements(s, p), roads = R.legalRoads(s, p);
   if (cities.length && R.canPay(me.res, COSTS.city)) return { type: 'build', what: 'city', at: best(cities) };
   if (sett.length && R.canPay(me.res, COSTS.settlement)) return { type: 'build', what: 'settlement', at: best(sett) };
-  if (!sett.length && roads.length && R.canPay(me.res, COSTS.road)) return { type: 'build', what: 'road', at: roads[Math.floor(rng() * roads.length)] };
+  const go = s.ships && !sett.length && me.left.settlement > 0 && route(s, p);
+  if (go && R.canPay(me.res, COSTS[go.what])) return { type: 'build', what: go.what, at: go.at };
+  if (!s.ships && !sett.length && roads.length && R.canPay(me.res, COSTS.road)) return { type: 'build', what: 'road', at: roads[Math.floor(rng() * roads.length)] };
   if (s.deck.length && R.canPay(me.res, COSTS.dev) && (rng() < 0.5 || !sett.length)) return { type: 'buyDev' };
-  const goal = cities.length ? COSTS.city : sett.length ? COSTS.settlement : s.deck.length ? COSTS.dev : COSTS.road;
+  const goal = go && (go.d < 5 || !cities.length) ? COSTS[go.what] : cities.length ? COSTS.city : sett.length ? COSTS.settlement : s.deck.length ? COSTS.dev : COSTS.road;
   const lack = RESOURCES.find(r => (goal[r] || 0) > me.res[r] && s.bank[r] > 0);
   const spare = lack && RESOURCES.find(r => r !== lack && me.res[r] - (goal[r] || 0) >= R.tradeRate(s, p, r));
   if (spare) return { type: 'bankTrade', give: spare, get: lack };

@@ -1,6 +1,8 @@
-// Every number and list that defines a game mode lives here.
+// Every number and list that defines a game mode lives here. Only the maps of A Sailor's Tale have their own file, scenarios.js.
 // To add a mode: copy an entry in MODES, change what you need, done.
 // The rules (rules.js) never mention a mode by name.
+
+import { SEA, SCENARIOS, isSea } from './scenarios.js';
 
 export const RESOURCES = ['wood', 'brick', 'sheep', 'wheat', 'ore'];
 export const DEV_TYPES = ['knight', 'roadBuilding', 'yearOfPlenty', 'monopoly', 'victoryPoint'];
@@ -10,6 +12,7 @@ export const coloursFor = max => COLOURS.slice(0, max > 4 ? 6 : 4);      // the 
 
 export const COSTS = {
   road: { wood: 1, brick: 1 },
+  ship: { wood: 1, sheep: 1 },       // A Sailor's Tale
   settlement: { wood: 1, brick: 1, sheep: 1, wheat: 1 },
   city: { ore: 3, wheat: 2 },
   dev: { sheep: 1, wheat: 1, ore: 1 },
@@ -126,12 +129,20 @@ const REVENGE = {
 
 // What was chosen when the game was set up. Older saved games have no options: these are theirs.
 export const OPTIONS = { raid: false, fortune: true };
-export const cleanOptions = o => ({ raid: o?.raid === true, fortune: o?.fortune !== false });
+// sea: which map of A Sailor's Tale is played. It is a game of its own: no house rules, no fortune cards, no expansion.
+export const cleanOptions = o => (typeof o?.sea === 'string' && isSea(o.sea) ? { raid: false, fortune: false, sea: o.sea } : { raid: o?.raid === true, fortune: o?.fortune !== false });
 // How many can play what was chosen.
-export const maxFor = o => (o?.raid ? 4 : MAX_PLAYERS);
+export const maxFor = o => (o?.sea ? SEA.players[1] : o?.raid ? 4 : MAX_PLAYERS);
+export const minFor = o => (o?.sea ? SEA.players[0] : 2);
+export const modeFor = (mode, o) => (o?.sea && SCENARIOS[o.sea].world ? 'knight' : mode);      // the open world is never printed anywhere
+const seaRules = (mode, id) => ({
+  ...MODES[mode], start: null, terrain: null, numbers: null, ports: null, portSpots: null, big: null,
+  limits: { ...PEASANT.limits, ship: SEA.ships }, victoryPoints: SCENARIOS[id].points, house: Object.fromEntries(Object.keys(HOUSE).map(k => [k, false])), sea: SCENARIOS[id],
+});
 const made = {};
 export function rulesFor(mode, options, big = false) {
-  const o = cleanOptions(options), key = `${mode}.${o.raid}.${o.fortune}.${big}`;
+  const o = cleanOptions(options), key = `${mode}.${o.raid}.${o.fortune}.${big}.${o.sea || ''}`;
+  if (!made[key] && o.sea) made[key] = seaRules(mode, o.sea);
   if (!made[key]) {
     const base = { ...MODES[mode], ...(big && MODES[mode].big) }, over = o.raid ? REVENGE : {};
     made[key] = { ...base, ...over, house: { ...base.house, fortune: base.house.fortune && o.fortune } };

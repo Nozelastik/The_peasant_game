@@ -1,13 +1,15 @@
 // The rules of The Peasant Game. Pure logic: no DOM, no network, no artwork.
 // The same file runs in the browser (local game) and on the server (online).
 //
-//   state = createGame({ mode, options: { raid, fortune }, players: [{ name, colour }] }, rng)
+//   state = createGame({ mode, options: { raid, fortune, sea }, players: [{ name, colour }] }, rng)
 //   { state, events } = apply(state, playerIndex, action, rng)   throws RuleError
 //   viewFor(state, playerIndex)   what that player is allowed to see
 
-import { RESOURCES, COSTS, MODES, maxFor, rulesFor, cleanOptions } from './config.js';
+import { RESOURCES, COSTS, MODES, minFor, maxFor, modeFor, rulesFor, cleanOptions } from './config.js';
 import { FORTUNE, CHOICES } from './fortune.js';
 import { geoFor, geoOf, otherEnd } from './geometry.js';
+import { seaBoard, seaCorner, onLand, isLand, zoneAt, legalShips, movableShips, shipTargets, pirateSpots, shipOwnersAt, portSpots, canExtend, hiddenNear } from './sea.js';
+export { legalShips, movableShips, shipTargets, pirateSpots, portSpots, canExtend, zoneAt };
 
 export class RuleError extends Error {}
 const must = (ok, msg) => { if (!ok) throw new RuleError(msg); };
@@ -49,9 +51,10 @@ export function makeBoard(mode, rng, big = false) {
 export function createGame({ mode = 'peasant', options, players, flock = [] }, rng = secureRandom) {
   must(own(MODES, mode), 'Unknown game mode.');
   options = cleanOptions(options);
-  must(players.length >= 2 && players.length <= maxFor(options), `This game is for 2 to ${maxFor(options)} players.`);
+  must(players.length >= minFor(options) && players.length <= maxFor(options), `This game is for ${minFor(options)} to ${maxFor(options)} players.`);
+  mode = modeFor(mode, options);
   const large = players.length > 4, m = rulesFor(mode, options, large), big = large ? 1 : 0;
-  const { hexes, ports } = makeBoard(mode, rng, large);
+  const sea = options.sea && seaBoard(options.sea, mode, players.length, rng), { hexes, ports } = sea || makeBoard(mode, rng, large);
   const deck = shuffle(Object.entries(m.deck[big]).flatMap(([t, n]) => Array(n).fill(t)), rng);
   const s = {
     v: 4, mode, options, ...(large && { map: 'big', pair: null }), seq: 0, hexes, ports, deck, fortune: fortuneDeck(rng), fortuneUsed: [],
@@ -75,6 +78,12 @@ export function createGame({ mode = 'peasant', options, players, flock = [] }, r
     ...(m.raid && { knights: {}, raid: { at: 0, landings: 0 }, ship: false, fallen: {}, flee: null }),
   };
   if (m.raid) for (const pl of s.players) pl.medals = 0;
+  // A Sailor's Tale: see sea.js. isles: the islands each player has a house on, tokens: the VP he was given for them.
+  if (sea) {
+    Object.assign(s, sea, { ships: {}, bonus: {}, gold: {}, resume: null, thief: 'robber', shipMoved: false });
+    for (const pl of s.players) Object.assign(pl, { isles: [], tokens: 0 });
+    if (s.portStack) s.phase = 'setupPort';
+  }
   if (m.start) layOut(s, m.start, rng);
   return s;
 }
@@ -114,7 +123,7 @@ const house = (s, rule) => rulesOf(s).house[rule];
 // Free corner (a knight takes up room too), nobody next door. House rule "suburbs": your own city does not count as a
 // neighbour, unless it already touches another of your cities.
 const lonelyCity = (s, v, p) => s.buildings[v].type === 'city' && s.buildings[v].p === p && !geoOf(s).vertices[v].adj.some(a => s.buildings[a]?.p === p && s.buildings[a].type === 'city');
-const openVertex = (s, v, p) => !s.buildings[v] && !s.knights?.[v] && geoOf(s).vertices[v].adj.every(a => {
+const openVertex = (s, v, p) => !s.buildings[v] && !s.knights?.[v] && (!s.ships || seaCorner(s, v, s.phase === 'setupSettlement')) && geoOf(s).vertices[v].adj.every(a => {
   const b = s.buildings[a];
   return !b || (house(s, 'suburbs') && lonelyCity(s, a, p));
 });
@@ -125,11 +134,12 @@ export function legalSettlements(s, p) {
   const setup = s.phase === 'setupSettlement';
   if (!setup && s.players[p].left.settlement < 1) return [];
   return geoOf(s).vertices.map((_, i) => i).filter(v =>
-    openVertex(s, v, p) && (setup || geoOf(s).vertices[v].edges.some(e => s.roads[e] === p)));
+    openVertex(s, v, p) && (setup || geoOf(s).vertices[v].edges.some(e => s.roads[e] === p || s.ships?.[e]?.p === p)));
 }
 export function legalRoads(s, p) {
   if (s.players[p].left.road < 1) return [];
-  if (s.phase === 'setupRoad') return geoOf(s).vertices[s.setupVertex].edges.filter(e => s.roads[e] === undefined);
+  const free = e => s.roads[e] === undefined && (!s.ships || (s.ships[e] === undefined && onLand(s, e)));
+  if (s.phase === 'setupRoad') return geoOf(s).vertices[s.setupVertex].edges.filter(free);
   // A road may leave a corner if your building is there, or if one of your roads
   // reaches it and no opponent's building or knight is sitting on it.
   const reaches = v => {
@@ -138,7 +148,7 @@ export function legalRoads(s, p) {
     if (blockedByKnight(s, v, p)) return false;
     return geoOf(s).vertices[v].edges.some(e => s.roads[e] === p);
   };
-  return geoOf(s).edges.map((_, i) => i).filter(e => s.roads[e] === undefined && (reaches(geoOf(s).edges[e].a) || reaches(geoOf(s).edges[e].b)));
+  return geoOf(s).edges.map((_, i) => i).filter(e => free(e) && (reaches(geoOf(s).edges[e].a) || reaches(geoOf(s).edges[e].b)));
 }
 // House rule "road amendment": where road `from` could go instead.
 export function amendSpots(s, p, from) {
@@ -149,7 +159,7 @@ export function amendSpots(s, p, from) {
 // Where the robber may be sent: anywhere new, except the land of players who paid to be spared,
 // and not the desert once you have tried to extort someone.
 export function robberSpots(s, spared = s.spared, extorting = s.asked.length > 0) {
-  return geoOf(s).hexes.map((_, i) => i).filter(i => i !== s.robber && !(extorting && s.hexes[i].terrain === 'desert') && !geoOf(s).hexes[i].vertices.some(v => spared.includes(s.buildings[v]?.p)));
+  return geoOf(s).hexes.map((_, i) => i).filter(i => i !== s.robber && (!s.ships || isLand(s.hexes[i].terrain)) && !(extorting && s.hexes[i].terrain === 'desert') && !geoOf(s).hexes[i].vertices.some(v => spared.includes(s.buildings[v]?.p)));
 }
 // Whom the active player may still extort during this robber move.
 export function extortTargets(s) {
@@ -183,7 +193,7 @@ export function legalCities(s, p) {
   if (s.players[p].left.city < 1) return [];
   return Object.keys(s.buildings).map(Number).filter(v => s.buildings[v].p === p && s.buildings[v].type === 'settlement');
 }
-export const legalSpots = (s, p, type) => ({ road: legalRoads, settlement: legalSettlements, city: legalCities, knight: legalKnights, wake: sleepers })[type](s, p);
+export const legalSpots = (s, p, type) => ({ road: legalRoads, ship: legalShips, settlement: legalSettlements, city: legalCities, knight: legalKnights, wake: sleepers })[type](s, p);
 
 /* ----- the expansion: knights and the fleet ----- */
 export const hasRaid = s => !!rulesOf(s).raid;
@@ -245,35 +255,39 @@ export function tradeRate(s, p, give) {
   return rate;
 }
 export function robberVictims(s, p) {
+  if (s.thief === 'pirate') return shipOwnersAt(s, s.pirate).filter(o => o !== p && handSize(s.players[o]) > 0);
   const owners = new Set(geoOf(s).hexes[s.robber].vertices.map(v => s.buildings[v]?.p).filter(o => o >= 0 && o !== p));      // an empty house has nothing to steal
   return [...owners].filter(o => handSize(s.players[o]) > 0);
 }
 export const handSize = pl => pl.res ? count(pl.res) : pl.resCount;
 
 export function roadLength(s, p) {
-  const mine = geoOf(s).edges.map((_, i) => i).filter(e => s.roads[e] === p);
+  // Ships count too, but a road and a ship only join at one of your own buildings.
+  const kind = e => (s.roads[e] === p ? 'road' : s.ships?.[e]?.p === p ? 'ship' : null);
+  const mine = geoOf(s).edges.map((_, i) => i).filter(kind);
   const blocked = v => (s.buildings[v] && s.buildings[v].p !== p) || blockedByKnight(s, v, p);
   const used = new Set();
-  const walk = v => {
+  const walk = (v, came) => {
     let best = 0;
     for (const e of geoOf(s).vertices[v].edges) {
-      if (s.roads[e] !== p || used.has(e)) continue;
+      const k = kind(e);
+      if (!k || used.has(e) || (came && k !== came && s.buildings[v]?.p !== p)) continue;
       used.add(e);
       const w = otherEnd(geoOf(s), e, v);
-      best = Math.max(best, 1 + (blocked(w) ? 0 : walk(w)));
+      best = Math.max(best, 1 + (blocked(w) ? 0 : walk(w, k)));
       used.delete(e);
     }
     return best;
   };
   const ends = new Set(mine.flatMap(e => [geoOf(s).edges[e].a, geoOf(s).edges[e].b]));
-  return Math.max(0, ...[...ends].map(walk));
+  return Math.max(0, ...[...ends].map(v => walk(v)));
 }
 export function publicPoints(s, p) {
   let vp = 0;
   for (const b of Object.values(s.buildings)) if (b.p === p) vp += b.type === 'city' ? 2 : 1;
   if (s.longestRoad.p === p) vp += 2;
   if (s.largestArmy.p === p) vp += 2;
-  return vp + (s.players[p].medals || 0);
+  return vp + (s.players[p].medals || 0) + (s.players[p].tokens || 0);
 }
 const hiddenPoints = pl => pl.dev.filter(d => d.type === 'victoryPoint').length;
 export const totalPoints = (s, p) => publicPoints(s, p) + hiddenPoints(s.players[p]);
@@ -292,6 +306,7 @@ export function apply(prev, p, action, rng = secureRandom) {
   must(anyone || s.turn === p, 'It is not your turn.');
   must(phases.includes(s.phase), WRONG_PHASE[s.phase] || 'You cannot do that now.');
   run(ctx, action);
+  if (s.ships) askGold(s);
   if (s.phase !== 'over') herd(s, rng);
   checkWinner(ctx);
   s.seq++;
@@ -302,6 +317,7 @@ const WRONG_PHASE = {
   roll: 'Roll the dice first.', discard: 'Waiting for players to discard.', robber: 'Move the robber first.',
   steal: 'Choose a card to steal first.', raid: 'Waiting for a city to fall.', flee: 'Waiting for a knight to find another corner.', freeKnight: 'Place your knight first.', desertGift: 'Take your resource from the desert first.', amend: 'Finish the road amendment first.',
   pick: 'Take your resources first.', loseRoad: 'Choose which road you lose first.', loseTown: 'Choose what the plague takes first.', choice: 'Answer yes or no first.', promote: 'Choose which settlements become cities first.', freeRoads: 'Place your free roads first.', main: 'You have already rolled.',
+  gold: 'Waiting for somebody to choose from the gold river.', setupPort: 'Place the harbours first.',
   setupSettlement: 'Place a starting settlement first.', setupRoad: 'Place a road next to your new settlement first.',
 };
 
@@ -317,11 +333,48 @@ function readRes(raw) {        // never trust amounts that came over the network
   return out;
 }
 
-function putRoad({ s, p, me, emit }, e, free) {
+function putRoad(ctx, e, free) {
+  const { s, p, me, emit } = ctx;
   must(legalRoads(s, p).includes(e), 'A road cannot go there.');
   s.roads[e] = p; me.left.road--;
   emit({ t: 'build', p, type: 'road', at: e, free });
+  if (s.ships) explore(ctx, e);
   updateLongestRoad(s, emit);
+}
+
+/* ----- A Sailor's Tale ----- */
+function putShip(ctx, e, free) {
+  const { s, p, me, emit } = ctx;
+  must(legalShips(s, p).includes(e), 'A ship cannot go there.');
+  s.ships[e] = { p, turn: s.turnNo }; me.left.ship--;
+  emit({ t: 'build', p, type: 'ship', at: e, free });
+  explore(ctx, e); updateLongestRoad(s, emit);
+}
+// Whatever is hidden at either end of this side is turned over. Land gets a number, and pays the discoverer one card.
+function explore({ s, p, me, emit }, e) {
+  if (!s.secret) return;
+  for (const h of hiddenNear(s, e)) {
+    const terrain = s.secret.tiles[h], number = isLand(terrain) ? s.secret.tokens.pop() : null;
+    delete s.secret.tiles[h]; s.hexes[h] = { terrain, number };
+    emit({ t: 'reveal', p, hex: h, terrain, number });
+    if (terrain === 'gold') s.gold[p] = (s.gold[p] || 0) + 1;
+    else if (RESOURCES.includes(terrain) && s.bank[terrain]) { gain(s, me, { [terrain]: 1 }); emit({ t: 'gain', p, res: { [terrain]: 1 }, from: [{ hex: h, res: terrain, n: 1 }] }); }
+  }
+}
+// The gold river pays cards of your choice: everyone concerned chooses before the game goes on.
+function askGold(s) {
+  const bank = count(s.bank);
+  for (const i in s.gold) { s.gold[i] = Math.min(s.gold[i], bank); if (!s.gold[i]) delete s.gold[i]; }
+  const waiting = Object.keys(s.gold).length > 0;
+  if (waiting && s.phase !== 'gold') { s.resume = s.phase; s.phase = 'gold'; }
+  if (!waiting && s.phase === 'gold') { s.phase = s.resume; s.resume = null; }
+}
+// The first settlement on an island where you did not start.
+function claimIsle({ s, p, me, emit }, v, setup) {
+  const isle = zoneAt(s, v), n = rulesOf(s).sea.bonus;
+  if (isle === null || me.isles.includes(isle)) return;
+  me.isles.push(isle);
+  if (!setup && n) { me.tokens += n; s.bonus[v] = n; emit({ t: 'isle', p, at: v, n }); }
 }
 function updateLongestRoad(s, emit) {
   const lens = s.players.map((_, i) => roadLength(s, i));
@@ -350,6 +403,7 @@ function produce(s, total, emit) {
       const b = s.buildings[v];
       if (!b || b.p < 0) continue;
       const n = b.type === 'city' ? 2 : 1;
+      if (h.terrain === 'gold') { s.gold[b.p] = (s.gold[b.p] || 0) + n; continue; }
       due[b.p][h.terrain] += n;
       sources[b.p].push({ hex: i, res: h.terrain, n });
     }
@@ -368,6 +422,7 @@ function produce(s, total, emit) {
     any = true; gain(s, s.players[i], d);
     emit({ t: 'gain', p: i, res: d, from: sources[i].filter(x => d[x.res] > 0) });
   });
+  if (s.ships) for (const i in s.gold) { any = true; emit({ t: 'gold', p: +i, n: s.gold[i] }); }
   if (!any) emit({ t: 'nothing', total });
 }
 function callRobber({ s, emit }) {
@@ -400,6 +455,7 @@ function startSecondHalf(s, emit) {
   emit({ t: 'turn', p: s.turn, half: 2 });
 }
 function startTurn(s, p, emit) {
+  if (s.ships) s.shipMoved = false;
   if (paired(s)) s.pair = { first: p, second: next(s, p, 3), half: 1 };
   Object.assign(s, { turn: p, turnNo: s.turnNo + 1, phase: 'roll', rolled: false, devPlayed: false, freeRoads: 0, doubles: 0, offers: [], dice: null });
   emit({ t: 'turn', p });
@@ -434,8 +490,8 @@ const DEV = {
     s.phase = 'freeKnight';                                     // expansion: the card is a free knight, wide awake
   },
   roadBuilding({ s, p, me }) {
-    must(legalRoads(s, p).length, 'You have nowhere to build a road.');
-    s.freeRoads = Math.min(2, me.left.road); s.phase = 'freeRoads';
+    must(canExtend(s, p), 'You have nowhere to build a road.');
+    s.freeRoads = Math.min(2, me.left.road + (me.left.ship || 0)); s.phase = 'freeRoads';
   },
   yearOfPlenty({ s, me, p, emit }, a) {
     const res = readRes(a.res);
@@ -571,21 +627,30 @@ function flee(s, to, emit) {
 }
 
 const ACTIONS = {
+  // New World: before anything else, the harbours. Each player in turn puts the next one on a coast.
+  placePort: { phases: ['setupPort'], run({ s, p, emit }, a) {
+    must(portSpots(s).includes(a.at), 'A harbour needs a coast, and no other harbour at either corner.');
+    const type = s.portStack.pop();
+    s.ports.push({ edge: a.at, type }); emit({ t: 'port', p, at: a.at, type });
+    if (s.portStack.length && portSpots(s).length) { s.turn = next(s, p); return; }
+    Object.assign(s, { portStack: [], turn: 0, phase: 'setupSettlement' }); emit({ t: 'setupTurn', p: 0 });
+  } },
   placeSettlement: { phases: ['setupSettlement'], run({ s, p, me, emit }, a) {
     must(legalSettlements(s, p).includes(a.at), 'A settlement cannot go there.');
     const type = rulesOf(s).startCity && s.setupStep >= s.players.length ? 'city' : 'settlement';
     s.buildings[a.at] = { p, type }; me.left[type]--;
     s.setupVertex = a.at; s.phase = 'setupRoad';
     emit({ t: 'build', p, type, at: a.at, free: true });
+    if (s.ships) claimIsle({ s, p, me, emit }, a.at, true);
     if (s.setupStep < s.players.length) return;
     const res = zero(), from = [];
-    for (const h of geoOf(s).vertices[a.at].hexes) { const t = s.hexes[h].terrain; if (t !== 'desert') { res[t]++; from.push({ hex: h, res: t, n: 1 }); } }
+    for (const h of geoOf(s).vertices[a.at].hexes) { const t = s.hexes[h].terrain; if (RESOURCES.includes(t)) { res[t]++; from.push({ hex: h, res: t, n: 1 }); } }
     gain(s, me, res);
     if (count(res)) emit({ t: 'gain', p, res, from });
   } },
   placeRoad: { phases: ['setupRoad'], run(ctx, a) {
     const { s, emit } = ctx;
-    putRoad(ctx, a.at, true);
+    if (a.ship && s.ships) putShip(ctx, a.at, true); else putRoad(ctx, a.at, true);
     s.setupVertex = null; s.setupStep++;
     const order = setupOrder(s.players.length);
     if (s.setupStep === order.length) {
@@ -667,10 +732,37 @@ const ACTIONS = {
     must(a.at !== s.robber, 'The robber must move to a different hex.');
     must(robberSpots(s).includes(a.at), s.hexes[a.at].terrain === 'desert' ? 'No desert for extortionists.' : 'Somebody there paid you to stay away.');
     emit({ t: 'robber', p, from: s.robber, to: a.at });
-    s.robber = a.at; s.extort = null; s.mover = p;
+    s.robber = a.at; s.extort = null; s.mover = p; if (s.ships) s.thief = 'robber';
     if (s.hexes[a.at].terrain === 'desert' && house(s, 'desertGift') && count(s.bank)) { s.phase = 'desertGift'; return; }
     if (robberVictims(s, p).length) { s.phase = 'steal'; return; }
     emit({ t: 'noSteal', p }); afterRobber(ctx);
+  } },
+  // Instead of the robber. He lives at sea, and robs whoever has a ship next to him.
+  movePirate: { phases: ['robber'], run(ctx, a) {
+    const { s, p, emit } = ctx;
+    must(s.ships, 'There is no pirate in this game.');
+    must(pirateSpots(s).includes(a.at), 'The pirate must move to a different hex of sea.');
+    emit({ t: 'pirate', p, from: s.pirate, to: a.at });
+    s.pirate = a.at; s.thief = 'pirate';
+    if (robberVictims(s, p).length) { s.phase = 'steal'; return; }
+    emit({ t: 'noSteal', p }); afterRobber(ctx);
+  } },
+  moveShip: { phases: ['main'], run(ctx, a) {
+    const { s, p, me, emit } = ctx;
+    must(s.ships, 'There are no ships in this game.');
+    must(!s.shipMoved, 'You may move one ship per turn.');
+    must(movableShips(s, p).includes(a.from), 'Only the last ship of an open line can be moved, not one you built this turn, and not past the pirate.');
+    must(shipTargets(s, p, a.from).includes(a.to), 'The ship cannot go there.');
+    s.ships[a.to] = { p, turn: s.ships[a.from].turn }; delete s.ships[a.from]; s.shipMoved = true;
+    emit({ t: 'shipMoved', p, from: a.from, to: a.to });
+    explore({ s, p, me, emit }, a.to); updateLongestRoad(s, emit);
+  } },
+  pickGold: { phases: ['gold'], anyone: true, run({ s, p, me, emit }, a) {
+    const n = s.gold[p], res = readRes(a.res);
+    must(n, 'The river owes you nothing.');
+    must(count(res) === n, `Choose exactly ${n}.`);
+    must(canPay(s.bank, res), 'The bank does not have that.');
+    delete s.gold[p]; gain(s, me, res); emit({ t: 'goldTaken', p, res });
   } },
   steal: { phases: ['steal'], run(ctx, a) {
     must(robberVictims(ctx.s, ctx.p).includes(a.from), 'You cannot steal from them.');
@@ -771,23 +863,25 @@ const ACTIONS = {
     const { s, p, me, emit } = ctx;
     if (s.phase === 'freeKnight') { must(a.what === 'knight', 'Place your knight first.'); putKnight(ctx, a.at, true); return afterRobber(ctx); }
     if (s.phase === 'freeRoads') {
-      must(a.what === 'road', 'Place your free roads first.');
-      putRoad(ctx, a.at, true);
+      must(a.what === 'road' || (a.what === 'ship' && s.ships), 'Place your free roads first.');
+      if (a.what === 'ship') putShip(ctx, a.at, true); else putRoad(ctx, a.at, true);
       s.freeRoads--;
-      if (!s.freeRoads || !legalRoads(s, p).length) { s.freeRoads = 0; afterRobber(ctx); }
+      if (!s.freeRoads || !canExtend(s, p)) { s.freeRoads = 0; afterRobber(ctx); }
       return;
     }
     if (a.what === 'knight' && hasRaid(s)) { must(canPay(me.res, COSTS.knight), 'You cannot afford that.'); putKnight(ctx, a.at, false); return pay(s, me, COSTS.knight); }
-    must(['road', 'settlement', 'city'].includes(a.what), 'You cannot build that.');
+    must(['road', 'settlement', 'city'].includes(a.what) || (a.what === 'ship' && s.ships), 'You cannot build that.');
     must(me.left[a.what] > 0, `You have no ${a.what === 'city' ? 'cities' : a.what + 's'} left.`);
     must(canPay(me.res, COSTS[a.what]), 'You cannot afford that.');
     if (a.what === 'road') { pay(s, me, COSTS.road); return putRoad(ctx, a.at, false); }
+    if (a.what === 'ship') { pay(s, me, COSTS.ship); return putShip(ctx, a.at, false); }
     must(legalSpots(s, p, a.what).includes(a.at), s.knights?.[a.at] && a.what === 'settlement' ? 'A knight is standing there. He has to go first.' : `A ${a.what} cannot go there.`);
     pay(s, me, COSTS[a.what]);
     s.buildings[a.at] = { p, type: a.what }; me.left[a.what]--;
     if (a.what === 'city') me.left.settlement++;
     emit({ t: 'build', p, type: a.what, at: a.at });
     if (a.what === 'settlement') updateLongestRoad(s, emit);     // may cut someone's road
+    if (a.what === 'settlement' && s.ships) claimIsle(ctx, a.at);
   } },
   finishRoads: { phases: ['freeRoads'], run(ctx) { ctx.s.freeRoads = 0; afterRobber(ctx); } },
   buyDev: { phases: ['main'], run({ s, p, me, emit }) {
@@ -869,6 +963,8 @@ export function viewFor(state, me) {
   const s = structuredClone(state), over = s.phase === 'over';
   s.deckCount = s.deck.length; delete s.deck;
   s.fortuneCount = s.fortune.length; delete s.fortune; delete s.fortuneUsed;
+  if (s.portStack) { s.nextPort = s.portStack.at(-1) ?? null; s.portsLeft = s.portStack.length; delete s.portStack; }
+  delete s.secret;
   // You only recognise the named sheep in your own hand.
   s.mySheep = s.sheepAt.flatMap((at, i) => (at === me && s.flock[i] ? [s.flock[i]] : [])); delete s.sheepAt;
   s.me = me;
