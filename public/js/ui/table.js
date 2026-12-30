@@ -172,8 +172,8 @@ export function mountTable(app, game, { exit }) {
       const no = R.whyNotKept(view, view.me, k), wait = R.turnsLeft(view, k);
       devs.push(h('button.slot.devcard' + (no ? '' : '.ready'), { type: 'button', style: { '--i': devs.length }, onclick: () => showKept(k), 'aria-label': `Kept fortune card: ${FORTUNE[k.card].name}. ${no || 'Can be used now.'}` }, card('fortune-' + k.card), wait > 0 && h('b.wait', `${wait} turn${wait > 1 ? 's' : ''}`)));
     }
-    el.mine.replaceChildren(h('article.raft.own' + (acting().includes(view.me) ? '.active' : ''), { 'data-player': view.me, style: paint(p.colour) },
-      h('div.ident', h('header', h('img.face', { src: url(`players/${p.colour}`), alt: '' }), h('h3', p.name), marker(view.me), vp(p, view.me)), pieces(p), h('div.awards', awards(view.me))),
+    el.mine.replaceChildren(...(marker(view.me) || []).filter(Boolean), h('article.raft.own' + (acting().includes(view.me) ? '.active' : ''), { 'data-player': view.me, style: paint(p.colour) },
+      h('div.ident', h('header', h('img.face', { src: url(`players/${p.colour}`), alt: '' }), h('h3', p.name), vp(p, view.me)), pieces(p), h('div.awards', awards(view.me))),
       h('div.hand', { 'data-zone': 'res' }, stacks.length ? stacks : h('p.empty', 'No resources. The land may yet provide.')),
       h('div.devs', { 'data-zone': 'dev', style: { '--n': devs.length } }, devs), played(p)));
     fitHand();
