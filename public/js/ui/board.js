@@ -63,7 +63,7 @@ export function createBoard(host, view) {
      One layer, sorted from far to near. A thing at sea is a list of parts, each with the place on the ground it stands on:
      a post, a boat, a floor. A floor counts from its nearest edge, because it is higher than any post under it. All shadows
      lie on the water, in a layer below the land, so they never fall on something that stands in front of them. */
-  const mix = (p, o, k) => [p[0] + (o[0] - p[0]) * k, p[1] + (o[1] - p[1]) * k], DROP = BASE + RAISE;
+  const mix = (p, o, k) => [p[0] + (o[0] - p[0]) * k, p[1] + (o[1] - p[1]) * k], DROP = BASE + RAISE, UP = RAISE + 2;
   // How far a point on the ground lies from the nearest land: 1 is the edge of a tile, 1.1 the end of its beach.
   const reach = (x, y) => Math.min(...GEO.hexes.map((h, i) => { if (h.frame || wet(i)) return 9; const dx = Math.abs(x / U - h.x), dy = Math.abs(y / (U * TILT) - h.y); return Math.max(dx, dx / 2 + dy * 0.866) / 0.866; }));
   // How much you see of a post that starts here: nothing above the beach, and only the top if land in front hides the rest.
@@ -73,14 +73,16 @@ export function createBoard(host, view) {
   // Which way a coast looks: -1 away from you, up the screen, 1 toward you, 0 to the left or right.
   const facing = e => { const g = GEO.edges[e], d = g.y - GEO.hexes[g.hexes.find(x => !wet(x))].y; return Math.abs(d) < 0.1 ? 0 : Math.sign(d); };
   const coastal = e => { const h = GEO.edges[e].hexes; return h.some(x => !wet(x)) && h.some(wet); };
-  // A wooden floor, level with the land. paint: the part that takes the owner's colour.
-  function platform(floor, { posts, boards, paint, slim }) {
+  // A wooden floor, as high as the land tiles (UP), with its edge against theirs. All points are places on the ground below it.
+  // paint: the part that takes the owner's colour.
+  function platform(ground, { posts, boards, paint, slim }) {
+    const lift = l => l.map(([x, y]) => [x, y - UP]), floor = lift(ground); boards = boards.map(lift); paint &&= lift(paint);
     const area = floor.reduce((t, [x, y], i) => { const [u, v] = floor[(i + 1) % floor.length]; return t + x * v - u * y; }, 0), T = 6.5;
     const sides = floor.map((q, i) => [q, floor[(i + 1) % floor.length]]).filter(([q, r]) => (area > 0 ? q[0] - r[0] : r[0] - q[0]) > 0.5).sort((m, n) => m[0][1] + m[1][1] - n[0][1] - n[1][1]);
     const face = ([q, r]) => { const [m, n] = q[0] < r[0] ? [q, r] : [r, q]; return `<polygon points="${pts([m, n, [n[0], n[1] + T], [m[0], m[1] + T]])}" fill="${n[1] > m[1] + 2 ? '#8a6138' : n[1] < m[1] - 2 ? '#553820' : '#6d4a29'}" stroke="#1d1712" stroke-width="2.2" stroke-linejoin="round"/>`; };
-    const post = ([x, y]) => { const l = leg(x, y); return l && { y, m: `<path d="M${x} ${y + 2}V${y + l}" stroke="#1d1712" stroke-width="${slim ? 6 : 7.2}" stroke-linecap="round"/><path d="M${x - 0.6} ${y + 2}V${y + l - 0.6}" stroke="#87603a" stroke-width="${slim ? 2.8 : 3.6}" stroke-linecap="round"/><path d="M${x + 1.3} ${y + 4}V${y + l - 1}" stroke="#4c321b" stroke-width="1.3"/>` }; };
+    const post = ([x, y]) => { const l = leg(x, y); return l && { y, m: `<path d="M${x} ${y + 2 - UP}V${y + l}" stroke="#1d1712" stroke-width="${slim ? 6 : 7.2}" stroke-linecap="round"/><path d="M${x - 0.6} ${y + 2 - UP}V${y + l - 0.6}" stroke="#87603a" stroke-width="${slim ? 2.8 : 3.6}" stroke-linecap="round"/><path d="M${x + 1.3} ${y + 4 - UP}V${y + l - 1}" stroke="#4c321b" stroke-width="1.3"/>` }; };
     const line = ([p, q], c, w, o = 1) => `<path d="M${p[0]} ${p[1]}L${q[0]} ${q[1]}" stroke="${c}" stroke-width="${w}" opacity="${o}"/>`;
-    return { shade: `<polygon points="${pts(floor.map(([x, y]) => [x + 4, y + DROP]))}"/>`, rings: posts.filter(q => leg(...q) === DROP).map(([x, y]) => `<ellipse cx="${x}" cy="${y + DROP}" rx="8" ry="3.2"/>`).join(''), parts: [...posts.map(post).filter(Boolean), { y: Math.max(...floor.map(q => q[1])), top: true, m: `${sides.map(face).join('')}<polygon points="${pts(floor)}" fill="#b98f5b" stroke="#1d1712" stroke-width="2.4" stroke-linejoin="round"/>${paint ? `<polygon points="${pts(paint)}" fill="var(--c)"/><polygon points="${pts(paint)}" fill="none" stroke="var(--c-dark)" stroke-width="1.6"/>` : ''}${boards.map(b => line(b, paint ? 'var(--c-dark)' : '#1d1712', paint ? 2.2 : 1.5, paint ? 1 : 0.5)).join('')}${sides.map(m => line(m, '#ecca94', 1.5, 0.65)).join('')}` }] };
+    return { shade: `<polygon points="${pts(ground.map(([x, y]) => [x + 4, y + DROP]))}"/>`, rings: posts.filter(q => leg(...q) === DROP).map(([x, y]) => `<ellipse cx="${x}" cy="${y + DROP}" rx="8" ry="3.2"/>`).join(''), parts: [...posts.map(post).filter(Boolean), { y: Math.max(...ground.map(q => q[1])), top: true, m: `${sides.map(face).join('')}<polygon points="${pts(floor)}" fill="#b98f5b" stroke="#1d1712" stroke-width="2.4" stroke-linejoin="round"/>${paint ? `<polygon points="${pts(paint)}" fill="var(--c)"/><polygon points="${pts(paint)}" fill="none" stroke="var(--c-dark)" stroke-width="1.6"/>` : ''}${boards.map(b => line(b, paint ? 'var(--c-dark)' : '#1d1712', paint ? 2.2 : 1.5, paint ? 1 : 0.5)).join('')}${sides.map(m => line(m, '#ecca94', 1.5, 0.65)).join('')}` }] };
   }
   // A straight walkway between two points on the ground, `w` to each side.
   function walkway(p, q, w, painted, slim) {
@@ -93,7 +95,7 @@ export function createBoard(host, view) {
   const moored = e => side(e)(sea ? 0.866 : facing(e) > 0 ? 0.92 : 0.8, 0);
   function harbour({ edge, type }, owned) {
     const b = moored(edge), k = sea ? 0.84 : 0.94, x = b[0], y = b[1] + WATER + (sea ? 1 : -2), any = type === 'any';
-    const ways = [-0.38, 0.38].map(k => { const c = side(edge)(0, k); return walkway(mix(c, b, -0.07), mix(c, b, sea ? 0.58 : 0.6), 8, owned); });
+    const ways = [-0.34, 0.34].map(k => { const c = side(edge)(0, k); return walkway(mix(c, b, -0.05), mix(c, b, sea ? 0.58 : 0.6), 8, owned); });
     return { shade: ways.map(w => w.shade).join('') + `<ellipse cx="${x + 2}" cy="${y + 13 * k}" rx="${41 * k}" ry="${8.5 * k}"/>`, rings: ways.map(w => w.rings).join('') + `<image href="${url('ports/wake')}" x="-46" y="-66" width="92" height="92" transform="translate(${x} ${y}) scale(${k})"/>`, parts: [...ways.flatMap(w => w.parts), { y: b[1] + 2, m: `<g class="port" transform="translate(${x} ${y}) scale(${k})"><title>${any ? 'Harbour: trade any 3 alike for 1' : `Harbour: trade 2 ${RES_NAME[type]} for 1`}</title><image href="${url('ports/boat')}" x="-46" y="-80.7" width="92" height="106.7"/><path d="M76-15L102-9L93-3.5L101 2.5L76 0Z" transform="translate(-46 -66) scale(.6133)" fill="${owned ? 'var(--c)' : '#a32a22'}" stroke="#1d1712" stroke-width="3" stroke-linejoin="round"/>
       <g transform="translate(-1.5 -40) matrix(.92 .02 0 1 0 0)">${any ? '<text y="8" text-anchor="middle" class="port-label">3:1</text>' : `<image href="${url('cards/' + type)}" x="-22" y="-18" width="44" height="36"/>`}</g></g>` }] };
   }
@@ -109,14 +111,15 @@ export function createBoard(host, view) {
   s += `<g opacity=".5">${each(`<polygon points="${pts(hexPts(1.24))}" fill="#a9cabb"/>`, BASE)}</g>${each(`<polygon points="${pts(hexPts(1.2))}" fill="#3b777a"/>`, BASE)}`;
   L('shoals').innerHTML = s;
   s = each(`<polygon points="${pts(slab(1.1, BASE))}" fill="#8d7440" stroke="#1d1712" stroke-width="7" stroke-linejoin="round"/>`) + each(`<polygon points="${pts(slab(1.1, BASE))}" fill="#8d7440"/>`) + each(`<polygon points="${pts(hexPts(1.1))}" fill="#d3b878"/>`);
+  // The sides of the tiles belong here, below the woodwork: a jetty starts at the edge of a tile and lies in front of its side.
+  GEO.hexes.forEach((_, i) => { const t = view.hexes[i].terrain; if (t !== 'sea') s += at(i, `<g class="tile-side" data-land="${t}"><polygon points="${pts(slab(1, RAISE + 2))}" fill="${SIDE[t]}" stroke="#1d1712" stroke-width="2.5" stroke-linejoin="round"/></g>`, -RAISE); });
   L('land').innerHTML = s; s = '';
   view.hexes.forEach((hx, i) => {
     if (hx.terrain === 'sea') return;
     const t = hx.terrain, art = i % 2 && has(`tiles/${t}-2`) ? `tiles/${t}-2` : `tiles/${t}`, w = 173.2, hgt = 200 * TILT;
     const img = k => `<image href="${url(k)}" x="${-w / 2}" y="${-hgt / 2}" width="${w}" height="${hgt}" preserveAspectRatio="none"/>`;
     const p = hexPts(1);
-    s += at(i, `<g class="tile" data-hex="${i}" data-land="${t}"><polygon points="${pts(slab(1, RAISE + 2))}" fill="${SIDE[t]}" stroke="#1d1712" stroke-width="2.5" stroke-linejoin="round"/>
-      <g clip-path="url(#tileclip)">${img(art)}<polygon points="${pts(p)}" fill="url(#bevel)"/></g>
+    s += at(i, `<g class="tile" data-hex="${i}" data-land="${t}"><g clip-path="url(#tileclip)">${img(art)}<polygon points="${pts(p)}" fill="url(#bevel)"/></g>
       <polyline points="${pts([p[4], p[5], p[0], p[1]])}" fill="none" stroke="#fff1c8" stroke-width="2.5" opacity=".3" stroke-linejoin="round"/>
       <polygon points="${pts(p)}" fill="none" stroke="#1d1712" stroke-width="2.2" stroke-linejoin="round"/>
       ${has('board/tile-border') ? img('board/tile-border') : ''}${has(`tiles/${t}-overlay`) ? img(`tiles/${t}-overlay`) : ''}</g>`, -RAISE);
@@ -150,12 +153,12 @@ export function createBoard(host, view) {
   }
   // A building on the shore is wider than the land under it. What sticks out stands on a wooden deck, and the deck on posts
   // in the water. The deck follows the walls of the building (these are its corners on the ground: left, front, right, back),
-  // and comes out from under the tiles.
+  // and is level with the tiles.
   const FOOT = { settlement: [[-17, 4], [0, 11], [17.5, 3], [0.5, -4]], city: [[-40, 3], [-10, 17], [40, 5], [10, -9]] };
   const shore = v => (sea ? GEO.vertices[v].hexes.some(wet) : GEO.vertices[v].hexes.length < 3);
   const grown = (type, k) => { const f = FOOT[type], cx = (f[0][0] + f[2][0]) / 2, cy = (f[0][1] + f[2][1]) / 2; return f.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]); };
   function deck(v, type) {
-    const q = GEO.vertices[v], big = type === 'city', [l, f, r, b] = grown(type, big ? 1.2 : 1.5).map(([x, y]) => [X(q.x) + x, Y(q.y) - 3 + y]), n = big ? 7 : 4;
+    const q = GEO.vertices[v], big = type === 'city', [l, f, r, b] = grown(type, big ? 1.2 : 1.5).map(([x, y]) => [X(q.x) + x, Y(q.y) + 2 + y]), n = big ? 7 : 4;
     return platform([l, f, r, b], { posts: big ? [b, l, r, mix(f, r, 0.5), f] : [b, l, r, f], boards: Array.from({ length: n - 1 }, (_, i) => [mix(l, b, (i + 1) / n), mix(f, r, (i + 1) / n)]) });
   }
   function buildMarkup(v, type, colour) {

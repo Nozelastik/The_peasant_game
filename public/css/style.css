@@ -173,7 +173,7 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 .board { width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; overflow: visible; }
 .board:active { cursor: grabbing; }
 .board text { font-family: var(--display); font-weight: 700; font-size: 31px; fill: var(--ink); }
-.tile.dry { filter: grayscale(.9) brightness(.75); } .token.dry { opacity: .5; }
+.tile.dry, .tile-side.dry { filter: grayscale(.9) brightness(.75); } .token.dry { opacity: .5; }
 .board text.both { font-size: 21px; } .board text.hot { fill: var(--revolt); } .board .port-label { font: 700 31px var(--display); }
 .token { transition: opacity .3s; } .token.blocked { opacity: .5; }
 .spot { cursor: pointer; outline: none; }
