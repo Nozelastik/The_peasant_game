@@ -21,6 +21,8 @@ export const fill = (el, ...kids) => el.replaceChildren(...kids.flat(3).filter(x
 export const uiScale = () => +document.documentElement.style.getPropertyValue('--ui') || 1;
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Resolves once the browser has drawn what was just changed, so that an animation does not start in the middle of that work.
+export const drawn = () => new Promise(r => { const late = setTimeout(r, 120); requestAnimationFrame(() => { clearTimeout(late); setTimeout(r); }); });
 export const store = {        // localStorage may be blocked; the game must not care
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } },

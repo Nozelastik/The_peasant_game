@@ -7,7 +7,7 @@
 //      t.bank, t.pile, t.centre, t.hexPoint(i), t.board, t.toast(), t.banner()
 // Return a promise to make the game wait for you. Keep it short.
 
-import { fly, miniCards } from './ui/cards.js';
+import { deal, fly, lies, miniCards } from './ui/cards.js';
 import { sfx } from './ui/sound.js';
 import { sleep as rest, reduced, popup, h } from './ui/dom.js';
 import { card } from './ui/cards.js';
@@ -22,9 +22,9 @@ const spend = (t, p, res) => { sfx('card'); each(res, 4, (r, i) => fly({ from: t
 async function newCard(e, t) {
   sfx('draw'); t.liftPile();
   if (e.p !== t.me) { t.toast(`${t.name(e.p)} draws a development card.`); await fly({ from: t.pile, to: t.place(e.p, 'dev'), back: 'dev', ms: 750, size: 74, endSize: 32, spin: 10 }); return; }
-  await fly({ from: t.pile, to: t.centre, face: e.card, back: 'dev', flip: true, ms: 850, size: 82, endSize: 210, spin: 14 });
-  popup({ title: 'A new card', kind: 'reveal', body: [card(e.card), h('p', t.cardText(e.card)), h('p.small', e.card === 'victoryPoint' ? 'Nobody else can see it.' : 'Nobody else can see it. You can play it from your next turn.')],
-    actions: [{ label: 'Hide it in my hand', primary: true }], onclose: () => { sfx('card'); fly({ from: t.centre, to: t.place(e.p, 'dev'), face: e.card, ms: 480, size: 150, endSize: 74 }); } });
+  let at; const dlg = popup({ title: 'A new card', kind: 'reveal', body: [card(e.card), h('p', t.cardText(e.card)), h('p.small', e.card === 'victoryPoint' ? 'Nobody else can see it.' : 'Nobody else can see it. You can play it from your next turn.')],
+    actions: [{ label: 'Hide it in my hand', primary: true }], onclose: () => { sfx('card'); fly({ from: at || t.centre, to: t.place(e.p, 'dev'), face: e.card, ms: 480, size: at?.size || 150, endSize: 74, lying: !!at }); } });
+  at = lies(dlg); await deal(dlg, { from: t.pile });
 }
 
 // Runs before the board is redrawn.
@@ -88,7 +88,7 @@ export const AFTER = {
   async fortune(e, t) {
     sfx('draw');
     if (!e.card) { t.toast(`${t.name(e.p)} draws a fortune card and keeps it.`); return fly({ from: t.fortunePile, to: t.place(e.p, 'dev'), back: 'fortune', ms: 750, size: 70, endSize: 32 }); }
-    await fly({ from: t.fortunePile, to: t.centre, face: 'fortune-' + e.card, back: 'fortune', flip: true, ms: 850, size: 70, endSize: 260, spin: 14 });
+    t.dealing = { from: t.fortunePile, back: 'fortune' };          // the popup that shows the card takes it from there
     if (CHOICES[e.card] && e.p === t.me) return;                 // the table asks yes or no right away
     await t.read(e.p === t.me ? 'Your fortune' : `${t.name(e.p)}'s fortune`, 'fortune-' + e.card, e.p === t.me);
   },
@@ -116,10 +116,10 @@ export const AFTER = {
   buyDev(e, t) { spend(t, e.p, { sheep: 1, wheat: 1, ore: 1 }); return newCard(e, t); },
   async playDev(e, t) {
     sfx('draw');
-    await fly({ from: t.place(e.p, 'dev'), to: t.centre, face: e.card, back: 'dev', flip: e.p !== t.me, ms: 620, size: 74, endSize: 200 });
+    await fly({ from: t.place(e.p, 'dev'), to: t.centre, face: e.card, back: 'dev', flip: e.p !== t.me, ms: 620, size: 74, endSize: 200, level: true });
     t.toast(`${e.p === t.me ? 'You play' : `${t.name(e.p)} plays`} ${DEV[e.card].name}.`);
     await t.hold(e.card, 620);
-    sfx('card'); fly({ from: t.centre, to: t.place(e.p, 'played'), face: e.card, ms: 460, size: 200, endSize: 36 });
+    sfx('card'); fly({ from: t.centre, to: t.place(e.p, 'played'), face: e.card, ms: 460, size: 200, endSize: 36, lying: true });
   },
   plenty(e, t) { each(e.res, 2, (r, i) => fly({ from: t.bank, to: t.place(e.p, 'res', r), face: r, delay: i * 120, size: 56, endSize: 70 })); sfx('card'); t.toast(e.p === t.me ? 'You take' : `${t.name(e.p)} takes`, miniCards(e.res)); },
   monopoly(e, t) {

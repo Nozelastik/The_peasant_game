@@ -4,9 +4,9 @@ import { RESOURCES, COSTS } from '../engine/config.js';
 import * as R from '../engine/rules.js';
 import { geoOf } from '../engine/geometry.js';
 import { FORTUNE, CHOICES } from '../engine/fortune.js';
-import { h, fill, $, popup, closePopup, popupKey, popupOpen, toast, complain, sleep, reduced, uiScale } from './dom.js';
+import { h, fill, $, popup, closePopup, popupKey, popupOpen, toast, complain, sleep, drawn, reduced, uiScale } from './dom.js';
 import { url, pieceIcon, paint } from './assets.js';
-import { card, miniCards, namedSheep, fly } from './cards.js';
+import { card, deal, miniCards, namedSheep, fly } from './cards.js';
 import { createBoard } from './board.js';
 import { createDice } from './dice.js';
 import { sfx, soundOn, setSound } from './sound.js';
@@ -59,7 +59,7 @@ export function mountTable(app, game, { exit }) {
     sail: () => el.raid && moveFleet((view.raid.at + 1) / rules.raid.steps),
     raid: e => new Promise(done => { const timer = game.kind === 'online' ? setTimeout(() => closePopup(), 14000) : 0; popup({ title: e.held ? RAID.held : RAID.lost, kind: 'verdict.landing', body: landing(e), actions: [{ label: e.held ? 'Good riddance' : 'So be it', primary: true }], onclose: () => { clearTimeout(timer); done(); } }); }),
     outcome: (title, what) => new Promise(done => popup({ title, kind: 'reveal.verdict', body: h('p', what), actions: [{ label: 'So be it', primary: true }], onclose: done })),
-    read: (title, face, mine) => new Promise(done => { const timer = mine ? 0 : setTimeout(() => closePopup(), 5000 + FORTUNE[face.slice(8)].text.length * 35); popup({ title, kind: 'reveal.fortune-read', body: card(face), actions: [{ label: FORTUNE[face.slice(8)].keep ? 'Keep it' : 'So be it', primary: true }], onclose: () => { clearTimeout(timer); done(); } }); }),
+    read: (title, face, mine) => new Promise(done => { const timer = mine ? 0 : setTimeout(() => closePopup(), 5000 + FORTUNE[face.slice(8)].text.length * 35); dealt(popup({ title, kind: 'reveal.fortune-read', body: card(face), actions: [{ label: FORTUNE[face.slice(8)].keep ? 'Keep it' : 'So be it', primary: true }], onclose: () => { clearTimeout(timer); done(); } })); }),
     hexPoint: i => board.pointOf('hex', i),
     showTotal(d) { el.total.textContent = d[0] + d[1]; el.total.classList.toggle('seven', d[0] + d[1] === 7); el.total.animate([{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 260, easing: 'ease-out' }); },
     banner(text, p) {
@@ -71,6 +71,8 @@ export function mountTable(app, game, { exit }) {
     liftPile() { el.pile.lastElementChild?.previousElementSibling?.animate([{ transform: 'none' }, { transform: 'translate(-7px,-11px) rotate(-6deg)' }, { transform: 'none' }], { duration: 420 }); },
     async hold(face, ms) { if (reduced()) return; const c = card(face), { x, y } = t.centre; Object.assign(el.hold.style, { left: x + 'px', top: y + 'px' }); el.hold.replaceChildren(c); await sleep(ms); el.hold.replaceChildren(); },
   };
+
+  const dealt = dlg => { if (t.dealing) deal(dlg, t.dealing); t.dealing = null; };        // a card that was just drawn flies into its popup
 
   /* ---------- incoming updates, one at a time ---------- */
   game.onupdate = u => { queue.push(u); pump(); };
@@ -95,6 +97,7 @@ export function mountTable(app, game, { exit }) {
     renderPanels(prev && !rushed ? prev : null);
     renderControls();
     board.render(view, rushed || u.first);
+    if (!rushed) { await drawn(); if (dead) return; }
     if (!rushed) for (const e of u.events) await AFTER[e.t]?.(e, t);
     shown = view;
     if (view.phase === 'over') setTimeout(() => !dead && victory(), rushed || u.first ? 0 : 900);
@@ -471,7 +474,7 @@ export function mountTable(app, game, { exit }) {
   }
   function choicePopup() {
     const answer = yes => ({ type: 'button', onclick: () => { closePopup(); act({ type: 'choice', yes }); } });
-    popup({ title: 'Your fortune', kind: 'reveal.fortune-read', key: turnKey(), locked: true, body: [card('fortune-' + view.why), h('div.popup-actions', h('button.primary', answer(true), 'Yes'), h('button.plain', answer(false), 'No'))] });
+    dealt(popup({ title: 'Your fortune', kind: 'reveal.fortune-read', key: turnKey(), locked: true, body: [card('fortune-' + view.why), h('div.popup-actions', h('button.primary', answer(true), 'Yes'), h('button.plain', answer(false), 'No'))] }));
   }
   // The affair. In pass and play, `as` is whoever holds it.
   function blackmailPopup(as) {

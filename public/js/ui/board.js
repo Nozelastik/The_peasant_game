@@ -30,22 +30,25 @@ export function createBoard(host, view) {
       <pattern id="seapat" width="900" height="560" patternUnits="userSpaceOnUse"><image href="${url('board/sea')}" width="900" height="560" preserveAspectRatio="none"/></pattern>
       <pattern id="framepat" width="380" height="300" patternUnits="userSpaceOnUse"><image href="${url('board/frame')}" width="380" height="300" preserveAspectRatio="none"/></pattern>
       <linearGradient id="bevel" x1="0" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#fff3cf" stop-opacity=".3"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#140d08" stop-opacity=".36"/></linearGradient>
-      <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="16"/></filter>
-      <filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
     </defs>
     <g class="cam"><g class="static"></g><g class="shoals"></g><g class="shade"></g><g class="rings"></g><g class="land"></g><g class="water"></g><g class="tiles"></g><g class="tokens"></g><g class="pieces"></g><g class="spots"></g><g class="ghost"></g></g></svg>
-    <div class="zoom"><button type="button" aria-label="Zoom in">+</button><button type="button" aria-label="Zoom out">−</button><button type="button" aria-label="Show the whole island">⌂</button>${document.fullscreenEnabled ? '<button type="button"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path/></svg></button>' : ''}</div>`;
+    <div class="zoom"><button type="button" aria-label="Zoom in">+</button><button type="button" aria-label="Zoom out">−</button>${document.fullscreenEnabled ? '<button type="button"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path/></svg></button>' : ''}</div>`;
   const svg = host.querySelector('svg'), cam = svg.querySelector('.cam'), L = n => svg.querySelector('.' + n);
   const g = (html, attrs = {}) => { const e = document.createElementNS(NS, 'g'); e.innerHTML = html; for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 
   const sea = !!view.ships, wet = i => sea && !isLand(view.hexes[i]?.terrain || 'sea');      // A Sailor's Tale has open water and hidden tiles
+
+  // Blurred and see-through groups are still pictures of their own. In the board itself they made the browser split it into some
+  // fifty layers and put those together again, blur included, for every frame of any animation on the page.
+  const still = inner => { const b = [-W - 90, -H - 130, 2 * W + 180, 2 * H + 290]; return `<image x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" href="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${NS}" viewBox="${b.join(' ')}" width="${b[2]}" height="${b[3]}">${inner}</svg>`)}"/>`; };
+  const blur = (inner, by) => `<filter id="b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="${by}"/></filter><g filter="url(#b)">${inner}</g>`;
 
   /* ----- things that never move ----- */
   // A thick wooden tray, filled with sea right up to the edge.
   const WALL = 44, frame = (g = 0) => [[TM + g, 0], [TW + g / 2, TH + g * 0.866], [-TW - g / 2, TH + g * 0.866], [-TM - g, 0], [-TW - g / 2, -TH - g * 0.866], [TW + g / 2, -TH - g * 0.866]].map(([x, y]) => [x * U, y * U * TILT]);
   const fo = frame(0.27), low = [fo[0], fo[1], fo[2], fo[3]].map(([x, y]) => [x, y + WALL]), P = l => `points="${pts(l)}"`;
   let s = `<clipPath id="tray"><polygon ${P(frame())}/></clipPath>
-    <polygon ${P(fo.map(([x, y]) => [x + 8, y + WALL + 18]))} fill="#000" opacity=".55" filter="url(#soft)"/>
+    ${still(blur(`<polygon ${P(fo.map(([x, y]) => [x + 8, y + WALL + 18]))} fill="#000" opacity=".55"/>`, 16))}
     <polygon ${P([fo[3], ...low.slice().reverse(), fo[0]])} fill="url(#framepat)" stroke="#1d1712" stroke-width="4" stroke-linejoin="round"/>
     <polygon ${P([fo[3], ...low.slice().reverse(), fo[0]])} fill="#1d0f06" opacity=".55"/>
     <polygon ${P([fo[0], fo[1], low[1], low[0]])} fill="#000" opacity=".28"/>
@@ -54,7 +57,7 @@ export function createBoard(host, view) {
     <polyline ${P([fo[3], fo[4], fo[5], fo[0]])} fill="none" stroke="#e0b27a" stroke-width="3.5" opacity=".55" stroke-linejoin="round" transform="translate(0 4)"/>
     <polyline ${P([fo[0], fo[1], fo[2], fo[3]])} fill="none" stroke="#e0b27a" stroke-width="3" opacity=".4" stroke-linejoin="round" transform="translate(0 -4)"/>
     ${fo.map((q, i) => { const n = fo[(i + 1) % 6], k = frame()[i]; return `<path d="M${q[0]} ${q[1]}L${k[0]} ${k[1]}" stroke="#1d1712" stroke-width="2.5" opacity=".75"/>` + [0.33, 0.67].map(m => { const x = q[0] + (n[0] - q[0]) * m, y = q[1] + (n[1] - q[1]) * m; return `<circle cx="${x * 0.979}" cy="${y * 0.979}" r="5" fill="#4c5254" stroke="#1d1712" stroke-width="2"/><circle cx="${x * 0.979 - 1.5}" cy="${y * 0.979 - 1.5}" r="1.5" fill="#c3c8c4"/>`; }).join(''); }).join('')}
-    <g clip-path="url(#tray)"><polygon ${P(frame())} fill="url(#seapat)"/><polygon ${P(frame())} fill="none" stroke="#0a2226" stroke-width="26" opacity=".38" filter="url(#soft2)"/></g>
+    <g clip-path="url(#tray)"><polygon ${P(frame())} fill="url(#seapat)"/>${still(blur(`<polygon ${P(frame())} fill="none" stroke="#0a2226" stroke-width="26" opacity=".38"/>`, 7))}</g>
     <polygon ${P(frame())} fill="none" stroke="#1d1712" stroke-width="5" stroke-linejoin="round"/>`;
   L('static').innerHTML = s;
   const at = (i, inner, dy = 0) => `<g transform="translate(${X(GEO.hexes[i].x)} ${Y(GEO.hexes[i].y) + dy})">${inner}</g>`;
@@ -109,8 +112,7 @@ export function createBoard(host, view) {
   const wet = i => sea && !isLand(view.hexes[i].terrain), each = (inner, dy) => GEO.hexes.map((_, i) => (wet(i) ? '' : at(i, inner, dy))).join('');
   let s = '';
   if (sea) s += '<g clip-path="url(#tray)">' + GEO.hexes.map((g, i) => (view.hexes[i].terrain === 'sea' ? at(i, `<polygon points="${pts(hexPts(g.frame ? 0.93 : 0.96))}" fill="#a9cabb" fill-opacity="${g.frame ? 0.02 : 0.05}" stroke="#cfe6da" stroke-opacity="${g.frame ? 0.13 : 0.3}" stroke-width="2.5"/>`, WATER) : '')).join('') + '</g>';
-  s += `<g filter="url(#soft2)" opacity=".5">${each(`<polygon points="${pts(hexPts(1.16))}" fill="#08191c"/>`, BASE + 12)}</g>`;
-  s += `<g opacity=".5">${each(`<polygon points="${pts(hexPts(1.24))}" fill="#a9cabb"/>`, BASE)}</g>${each(`<polygon points="${pts(hexPts(1.2))}" fill="#3b777a"/>`, BASE)}`;
+  s += still(blur(`<g opacity=".5">${each(`<polygon points="${pts(hexPts(1.16))}" fill="#08191c"/>`, BASE + 12)}</g>`, 7) + `<g opacity=".5">${each(`<polygon points="${pts(hexPts(1.24))}" fill="#a9cabb"/>`, BASE)}</g>${each(`<polygon points="${pts(hexPts(1.2))}" fill="#3b777a"/>`, BASE)}`);
   L('shoals').innerHTML = s;
   s = each(`<polygon points="${pts(slab(1.1, BASE))}" fill="#8d7440" stroke="#1d1712" stroke-width="7" stroke-linejoin="round"/>`) + each(`<polygon points="${pts(slab(1.1, BASE))}" fill="#8d7440"/>`) + each(`<polygon points="${pts(hexPts(1.1))}" fill="#d3b878"/>`);
   // The sides of the tiles belong here, below the woodwork: a jetty starts at the edge of a tile and lies in front of its side.
@@ -326,14 +328,19 @@ export function createBoard(host, view) {
   const fingers = new Map(); let pinch = 0;
   const screen = () => held?.m || svg.getScreenCTM();
   const clampCam = () => { const m = (W + 24) * z, n = (H + 53) * z; tx = Math.max(-m, Math.min(m, tx)); ty = Math.max(-n, Math.min(n, ty)); };
-  const redraw = () => { clearTimeout(rest); cancelAnimationFrame(tick); tick = 0; held = null; svg.style.transform = svg.style.willChange = ''; clampCam(); drawn = { z, tx, ty }; cam.setAttribute('transform', `translate(${tx} ${ty}) scale(${z})`); onmove(); };
+  const redraw = () => { clearTimeout(rest); cancelAnimationFrame(tick); tick = 0; held = null; svg.style.transform = ''; clampCam(); drawn = { z, tx, ty }; cam.setAttribute('transform', `translate(${tx} ${ty}) scale(${z})`); onmove(); };
   const stretch = () => { tick = 0; const k = z / held.z, u = held.m.a; svg.style.transform = `translate(${(tx - held.tx * k) * u}px, ${(ty - held.ty * k) * u}px) scale(${k})`; onmove(); };
   const setCam = () => {
-    if (!held) { const m = svg.getScreenCTM(), r = svg.getBoundingClientRect(); held = { ...drawn, m }; svg.style.willChange = 'transform'; svg.style.transformOrigin = `${m.e - r.x}px ${m.f - r.y}px`; }
+    if (!held) { const m = svg.getScreenCTM(), r = svg.getBoundingClientRect(); held = { ...drawn, m }; svg.style.transformOrigin = `${m.e - r.x}px ${m.f - r.y}px`; }
     clampCam(); tick ||= requestAnimationFrame(stretch); clearTimeout(rest); rest = setTimeout(redraw, 160);
   };
   const toSvg = (x, y) => new DOMPoint(x, y).matrixTransform(screen().inverse());
-  const zoomAt = (k, x, y, then = setCam) => { const p = toSvg(x, y), nz = Math.max(0.7, Math.min(3.2, z * k)); tx = p.x - ((p.x - tx) * nz) / z; ty = p.y - ((p.y - ty) * nz) / z; z = nz; then(); };
+  // Zooming out also draws the map back to the middle: at its normal size or smaller it sits there. The buttons stop at that size.
+  const zoomAt = (k, x, y, then = setCam) => {
+    const p = toSvg(x, y), button = then === redraw; let nz = Math.max(0.7, Math.min(3.2, z * k)); if (button && (z - 1) * (nz - 1) < -1e-6) nz = 1;
+    const back = nz < z ? Math.max(z > 1 && nz > 1 ? (nz - 1) / (z - 1) : 0, button ? 0 : 0.8) : 1;
+    tx = back < 1 ? tx * back : p.x - ((p.x - tx) * nz) / z; ty = back < 1 ? ty * back : p.y - ((p.y - ty) * nz) / z; z = nz; then();
+  };
   const mid = () => { const r = svg.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
   // A trackpad pinch arrives as many tiny wheel steps with ctrlKey set; a mouse wheel as a few big ones.
   host.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(e.ctrlKey ? -Math.max(-25, Math.min(25, e.deltaY)) * 0.01 : -e.deltaY * (e.deltaMode ? 0.05 : 0.0014)), e.clientX, e.clientY); }, { passive: false });
@@ -348,8 +355,8 @@ export function createBoard(host, view) {
   });
   const up = e => { fingers.delete(e.pointerId); pinch = 0; };
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) svg.addEventListener(ev, up);
-  const [zin, zout, home, full] = host.querySelectorAll('.zoom button');
-  zin.onclick = () => zoomAt(1.3, ...mid(), redraw); zout.onclick = () => zoomAt(1 / 1.3, ...mid(), redraw); home.onclick = () => { z = 1; tx = ty = 0; redraw(); };
+  const [zin, zout, full] = host.querySelectorAll('.zoom button');
+  zin.onclick = () => zoomAt(1.3, ...mid(), redraw); zout.onclick = () => zoomAt(1 / 1.3, ...mid(), redraw);
   // The whole screen, not just the window. Esc leaves it too: the browser sees to that, so the button follows what it does.
   const showFull = () => { const on = !!document.fullscreenElement; full.title = on ? 'Leave full screen (Esc)' : 'Full screen'; full.setAttribute('aria-label', full.title); full.querySelector('path').setAttribute('d', on ? 'M6.5 1V6.5H1M11.5 1V6.5H17M6.5 17V11.5H1M11.5 17V11.5H17' : 'M1.5 7V1.5H7M11 1.5H16.5V7M1.5 11V16.5H7M11 16.5H16.5V11'); };
   if (full) { full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); document.onfullscreenchange = showFull; showFull(); }
