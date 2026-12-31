@@ -44,7 +44,7 @@ In the Cloudflare dashboard: **Workers & Pages → Create application → GitHub
 - Build command: empty. Deploy command: `npx wrangler deploy`.
 - Branch: Cloudflare builds the default branch of the repository, normally `main`. To build another one: **Settings → Build → Branch control**. The branch must contain `wrangler.toml`.
 
-Every push to that branch then publishes itself.
+Every push to that branch then publishes itself. If builds for other branches are switched on, a push to one of those makes a separate test site with its own rooms (the `previews` blocks in `wrangler.toml`).
 
 Take a **Worker**, not a **Pages** project. Pages would show the site, but this repository has no online rooms for it.
 
