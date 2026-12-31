@@ -33,7 +33,7 @@ export function proclamation(app, next) {
 
 /* ---------- setup ---------- */
 // What a mode means on the map that was chosen.
-const blurb = (mode, o) => (!o.sea ? MODES[mode].blurb : SCENARIOS[o.sea].world ? 'Everything is shuffled every game, and you place the harbours yourselves.' : mode === 'peasant' ? 'The map as printed in the rulebook. You choose where to settle.' : 'The rulebook\'s own way to vary this map: the islands keep their shape, the rest is shuffled.');
+const blurb = (mode, o) => (!o.sea ? MODES[mode].blurb : SCENARIOS[o.sea].world ? 'Everything is shuffled every game, and you place the harbours yourselves.' : mode === 'peasant' ? 'The map as printed in the rulebook. You choose where to settle.' : 'The rulebook\'s own way to vary this map: every tile is shuffled.');
 
 export function setupScreen(app, { start, back, code }) {
   music('intro');
@@ -56,7 +56,7 @@ export function setupScreen(app, { start, back, code }) {
     if (tab === 'create') {
       kids.push(choice('Where', where, [['online', 'Online', 'Friends join with a code'], ['local', 'One screen', 'Pass and play, works offline']], v => { where = v; }));
       if (where === 'online') kids.push(field('Your name', input('name', 20, { placeholder: DEFAULT_NAMES[0], autocomplete: 'nickname' })), field('Room name', input('room', 30)));
-      kids.push(heading('The game'), choice('Game', online.sea ? 'sea' : online.raid ? 'raid' : 'base', [['base', 'Base game', 'Roads, settlements, cities, a robber. 2 to 6 players.'], ['raid', RAID.name, `${RAID.blurb} 2 to 4 players.`], ['sea', SEA.name, `${SEA.blurb} 3 or 4 players.`]],
+      kids.push(heading('The game'), choice('Game', online.sea ? 'sea' : online.raid ? 'raid' : 'base', [['base', 'Base game', 'Roads, settlements, cities, a robber. 2 to 6 players.'], ['raid', RAID.name, RAID.blurb], ['sea', SEA.name, `${SEA.blurb} 3 or 4 players.`]],
         v => { online.sea = v === 'sea' ? 'world' : undefined; online.raid = v === 'raid'; online.fortune = v === 'base'; online.house ||= Object.fromEntries(SEA_HOUSE.map(k => [k, k !== 'suburbs'])); online.max = fit(online.max); count = fit(count); }));
       if (online.sea) kids.push(heading('Where to?'), choice('Voyage', online.sea, Object.entries(SCENARIOS).map(([k, x]) => [k, x.name, `${x.blurb} ${x.points} VP.`]), v => { online.sea = v; }));
       const many = where === 'online' ? online.max : count, faces = coloursFor(many);

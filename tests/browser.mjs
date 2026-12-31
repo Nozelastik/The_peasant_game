@@ -190,6 +190,9 @@ try {
 
   // 3. leave a local game, resume it, then do it all again without a network
   await solo.click('.victory button:has-text("Play again")'); assert.deepEqual(await solo.evaluate(() => JSON.parse(localStorage.getItem('tpg.local')).state.flock), ['Shaun']); let k = 0; await playAll([solo], { until: async () => ++k > 60 });
+  const full = () => solo.evaluate(() => [!!document.fullscreenElement, document.querySelector('.zoom button:nth-child(4)').title]), toggle = async () => { await solo.click('.zoom button:nth-child(4)'); await solo.waitForTimeout(500); return full(); };
+  while (await solo.waitForTimeout(1500), await solo.$('dialog[open]')) { k = 0; await playAll([solo], { until: async () => ++k > 7 }); }      // wait for a moment without a popup
+  assert.deepEqual([await toggle(), await toggle()], [[true, 'Leave full screen (Esc)'], [false, 'Full screen']]); console.log('ok  full screen, and back');
   const snap = () => solo.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return JSON.stringify([s.seq, s.buildings, s.roads, s.players.map(p => p.res)]); });
   const before = await snap(); solo.expectErrors = true; await solo.context().setOffline(true); await solo.reload();
   await solo.click('text=Hear the proclamation'); await solo.click('text=SKIP'); await solo.click('text=PLAY'); await solo.click('text=Resume:');
