@@ -34,7 +34,7 @@ export function createBoard(host, view) {
       <filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
     </defs>
     <g class="cam"><g class="static"></g><g class="shoals"></g><g class="shade"></g><g class="rings"></g><g class="land"></g><g class="water"></g><g class="tiles"></g><g class="tokens"></g><g class="pieces"></g><g class="spots"></g><g class="ghost"></g></g></svg>
-    <div class="zoom"><button type="button" aria-label="Zoom in">+</button><button type="button" aria-label="Zoom out">−</button><button type="button" aria-label="Show the whole island">⌂</button></div>`;
+    <div class="zoom"><button type="button" aria-label="Zoom in">+</button><button type="button" aria-label="Zoom out">−</button><button type="button" aria-label="Show the whole island">⌂</button>${document.fullscreenEnabled ? '<button type="button"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path/></svg></button>' : ''}</div>`;
   const svg = host.querySelector('svg'), cam = svg.querySelector('.cam'), L = n => svg.querySelector('.' + n);
   const g = (html, attrs = {}) => { const e = document.createElementNS(NS, 'g'); e.innerHTML = html; for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 
@@ -348,8 +348,11 @@ export function createBoard(host, view) {
   });
   const up = e => { fingers.delete(e.pointerId); pinch = 0; };
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) svg.addEventListener(ev, up);
-  const [zin, zout, home] = host.querySelectorAll('.zoom button');
+  const [zin, zout, home, full] = host.querySelectorAll('.zoom button');
   zin.onclick = () => zoomAt(1.3, ...mid(), redraw); zout.onclick = () => zoomAt(1 / 1.3, ...mid(), redraw); home.onclick = () => { z = 1; tx = ty = 0; redraw(); };
+  // The whole screen, not just the window. Esc leaves it too: the browser sees to that, so the button follows what it does.
+  const showFull = () => { const on = !!document.fullscreenElement; full.title = on ? 'Leave full screen (Esc)' : 'Full screen'; full.setAttribute('aria-label', full.title); full.querySelector('path').setAttribute('d', on ? 'M6.5 1V6.5H1M11.5 1V6.5H17M6.5 17V11.5H1M11.5 17V11.5H17' : 'M1.5 7V1.5H7M11 1.5H16.5V7M1.5 11V16.5H7M11 16.5H16.5V11'); };
+  if (full) { full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); document.onfullscreenchange = showFull; showFull(); }
 
   return { render, lift, spots, ghost, pointOf, flash, onCamera: f => { onmove = f; }, onKnight: f => { onknight = f; } };
 }
