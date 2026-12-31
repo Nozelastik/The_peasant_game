@@ -29,20 +29,39 @@ export const namedSheep = name => { const c = card('sheep'); c.append(h('span.sh
 export const miniCards = res => h('span.minis', Object.entries(res).filter(([, n]) => n > 0).map(([r, n]) => h('span.mini', { title: `${n} ${r}` }, card(r), n > 1 && h('b', String(n)))));
 
 const centre = t => { const r = t instanceof Element ? t.getBoundingClientRect() : t; return r.width === undefined ? { x: r.x, y: r.y } : { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; };
-// Send one card through the air. face null = stays face-down. flip = turns over on the way.
-export function fly({ from, to, face = null, back = 'resource', flip = false, delay = 0, ms = 560, size = 64, endSize = size, spin = 0 }) {
+// Send one card through the air. face null = stays face-down. flip = turns over on the way. from: a card that lies there already,
+// at its full size, leaves without fading in. to: `level` makes it arrive straight.
+export function fly({ from, to, face = null, back = 'resource', flip = false, delay = 0, ms = 560, size = 64, endSize = size, spin = 0, lying = false, level = false }) {
   if (reduced() || document.hidden || !from || !to) return Promise.resolve();
   const a = centre(from), b = centre(to);
   if ([a.x, a.y, b.x, b.y].some(v => !Number.isFinite(v))) return Promise.resolve();
   const inner = h('div.flyer-in', face && h('div.side.front', card(face)), h('div.side.back', card(null, back)));
-  const el = h('div.flyer', { style: { width: size * uiScale() + 'px' } }, inner);
+  const full = Math.max(size, endSize), el = h('div.flyer', { style: { width: full * uiScale() + 'px' } }, inner);      // drawn once, at its largest
   $('#fx').append(el);
-  const r0 = -14 + Math.random() * 28 + spin, r1 = -5 + Math.random() * 10, k = endSize / size, lift = Math.min(130, 40 + Math.abs(a.x - b.x) * 0.16);
+  const r0 = lying ? 0 : -14 + Math.random() * 28 + spin, r1 = level ? 0 : -5 + Math.random() * 10, k0 = size / full, k1 = endSize / full, lift = Math.min(130, 40 + Math.abs(a.x - b.x) * 0.16);
   const T = (p, dy, r, s) => `translate(${p.x}px,${p.y + dy}px) translate(-50%,-50%) rotate(${r}deg) scale(${s})`;
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  const move = el.animate([{ transform: T(a, 0, r0, 0.6), opacity: 0 }, { transform: T(a, -14, r0, 1), opacity: 1, offset: 0.14 }, { transform: T(mid, -lift, (r0 + r1) / 2, (1 + k) / 2 * 1.08), offset: 0.56 }, { transform: T(b, 0, r1, k), opacity: 1 }], { duration: ms, delay, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'both' });
+  const move = el.animate([...(lying ? [{ transform: T(a, 0, r0, k0), opacity: 1 }] : [{ transform: T(a, 0, r0, k0 * 0.6), opacity: 0 }, { transform: T(a, -14, r0, k0), opacity: 1, offset: 0.14 }]), { transform: T(mid, -lift, (r0 + r1) / 2, Math.min(1, (k0 + k1) / 2 * 1.08)), offset: 0.56 }, { transform: T(b, 0, r1, k1), opacity: 1 }], { duration: ms, delay, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'both' });
   const up = face && !flip ? 0 : 180;
   inner.style.transform = `rotateY(${up}deg)`;
   if (flip) inner.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(180deg)', offset: 0.3 }, { transform: 'rotateY(0deg)' }], { duration: ms, delay, fill: 'both', easing: 'ease-in-out' });
   return move.finished.catch(() => {}).then(() => el.remove());
 }
+
+// A card flies from a pile straight to its place in a popup, turning over on the way, while the popup appears around it. One
+// movement, and the popup is drawn before it starts. Returns when the card lies still.
+export function deal(dlg, { from, back = 'dev', ms = 820 }) {
+  const slot = dlg.querySelector('.card'), sheet = dlg.querySelector('.sheet');
+  if (reduced() || document.hidden || !from || !slot) return Promise.resolve();
+  dlg.classList.add('dealt');
+  const a = centre(from), b = centre(slot), ui = uiScale(), w = slot.offsetWidth * ui, m = new DOMMatrix(getComputedStyle(slot).transform), tilt = (Math.atan2(m.b, m.a) * 180) / Math.PI, k = Math.min(1, (a.w || 80) / w);
+  const face = slot.cloneNode(true), inner = h('div.flyer-in', h('div.side.front', face), h('div.side.back', card(null, back))), el = h('div.flyer.dealing', { style: { width: w + 'px' } }, inner);
+  face.style.cssText = 'width: 100%; margin: 0; transform: none'; slot.style.visibility = 'hidden'; dlg.append(el);
+  const T = (p, dy, r, s) => `translate(${p.x}px,${p.y + dy}px) translate(-50%,-50%) rotate(${r}deg) scale(${s})`, all = { duration: ms, fill: 'both' };
+  const move = el.animate([{ transform: T(a, 0, 0, k) }, { transform: T({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, -60, tilt + 9, (1 + k) / 2), offset: 0.5 }, { transform: T(b, 0, tilt, 1) }], { ...all, easing: 'cubic-bezier(.35,.05,.25,1)' });
+  inner.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(180deg)', offset: 0.15 }, { transform: 'rotateY(0deg)', offset: 0.85 }, { transform: 'rotateY(0deg)' }], { ...all, easing: 'ease-in-out' });
+  sheet.animate([{ opacity: 0, transform: 'translateY(18px) scale(.97)' }, { opacity: 0, transform: 'translateY(18px) scale(.97)', offset: 0.45 }, { opacity: 1, transform: 'none' }], { duration: ms, easing: 'ease-out', fill: 'backwards' });
+  return move.finished.catch(() => {}).then(() => { slot.style.visibility = ''; el.remove(); });
+}
+// Where a popup's card lies, for a flight that goes on from there.
+export const lies = dlg => { const slot = dlg?.querySelector('.card'); if (!slot) return null; const { x, y } = centre(slot); return { x, y, size: slot.offsetWidth }; };
