@@ -76,9 +76,9 @@ test('a full 4-player online game: everyone in sync, cheating refused, nothing l
     assert.ok(!JSON.stringify(view).includes(cs[(i + 1) % 4].seat.token));
   }));
   await until(() => cs[0].room.status === 'over');
-  const champ = cs[cs[0].view.winner], loser = cs[(cs[0].view.winner + 1) % 4], sheep = 'Baaarbara' + Date.now() % 1000;
+  const champ = cs[cs[0].view.winner], loser = cs[(cs[0].view.winner + 1) % 4], sheep = 'Baaarbara' + String(Date.now() % 1000).padStart(3, '0');
   loser.errors = []; loser.send({ type: 'nameSheep', name: 'x' }); await until(() => loser.errors.length); assert.match(loser.errors[0], /winner/);
-  champ.send({ type: 'nameSheep', name: sheep }); await until(() => cs[0].room.sheepNamed === sheep, 'sheep named');
+  champ.send({ type: 'nameSheep', name: sheep + 'too long' }); await until(() => cs[0].room.sheepNamed === sheep, 'sheep named');
   assert.ok((await (await fetch(BASE + '/api/flock')).json()).flock.some(x => x.name === sheep));
   const host = cs.find(c => c.you === c.room.host); host.send({ type: 'toLobby' }); await until(() => cs.every(c => c.room.status === 'lobby'), 'rematch');
   cs.forEach(c => c.close());

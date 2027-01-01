@@ -27,7 +27,7 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 | Desert | Send the robber there and take one resource of your choice **instead of** stealing |
 | Suburbs | You may settle right next to your own city. If the suburb becomes a city, the linked cities can no longer have suburbs and follow the normal distance rule |
 | Fortune | **Any double: whoever rolled it draws one card**, after the hexes have paid and before rolling again. Nobody else draws, and cards cannot be bought. The third double draws nothing: it already costs everyone half their cards |
-| The sheep | The winner names a sheep card. She travels between hands in every later game, and only whoever holds her sees her name. Online names are shared by everyone on your site; pass and play names stay on that device. The newest 19 are in play |
+| The sheep | The winner names a sheep card, in 12 letters at most. She travels between hands in every later game, and only whoever holds her sees her name. With two or more named sheep in hand, point at the pile and they move apart. Online names are shared by everyone on your site; pass and play names stay on that device. The newest 19 are in play |
 
 ## Five or six players
 

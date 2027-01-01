@@ -161,3 +161,6 @@ export function rulesFor(mode, options, big = false) {
   }
   return made[key];
 }
+
+// The longest name a winner may give a sheep. It has to fit on the tag on her card.
+export const SHEEP_NAME = 12;

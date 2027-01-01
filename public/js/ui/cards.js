@@ -23,8 +23,10 @@ export function card(face, back = 'resource') {
   // a resource: the frame carries the name, your picture goes in the middle
   return h(`div.card.${face}`, { role: 'img', 'aria-label': face }, img(`cards/frame-${face}`), pic(`cards/${face}`, 'art'), shine);
 }
-// A sheep somebody named after winning.
-export const namedSheep = name => { const c = card('sheep'); c.append(h('span.sheepname', name)); c.setAttribute('aria-label', `Sheep named ${name}`); return c; };
+// A sheep somebody named after winning. A long name is written smaller, so that it always fits on the tag (--fit: letter size, in card widths).
+const ruler = document.createElement('canvas').getContext('2d');
+const fit = name => { ruler.font = '700 100px "Grenze Gotisch"'; return Math.min(0.167, 0.86 / (ruler.measureText(name).width / 100 + 0.7)); };
+export const namedSheep = name => { const c = card('sheep'); c.append(h('span.sheepname', { style: { '--fit': fit(name).toFixed(3) } }, name)); c.setAttribute('aria-label', `Sheep named ${name}`); return c; };
 // Little row of cards for popups, notices and costs.
 export const miniCards = res => h('span.minis', Object.entries(res).filter(([, n]) => n > 0).map(([r, n]) => h('span.mini', { title: `${n} ${r}` }, card(r), n > 1 && h('b', String(n)))));
 

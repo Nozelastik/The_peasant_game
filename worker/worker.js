@@ -4,7 +4,7 @@
 // Hidden cards never leave the server except to their owner.
 
 import { DurableObject } from 'cloudflare:workers';
-import { MODES, coloursFor, minFor, maxFor, modeFor, drawnByLot, cleanOptions } from '../public/js/engine/config.js';
+import { MODES, coloursFor, minFor, maxFor, modeFor, drawnByLot, cleanOptions, SHEEP_NAME } from '../public/js/engine/config.js';
 import { createGame, apply, viewFor, redact, shuffle, secureRandom, RuleError } from '../public/js/engine/rules.js';
 import { autoAction, mustAct } from '../public/js/engine/auto.js';
 
@@ -239,7 +239,7 @@ const MESSAGES = {
     await this.save(); this.sendRoom(`${me.name} called everyone back to the lobby.`);
   },
   async nameSheep(me, m) {                                   // the winner's privilege, once per game
-    const d = this.data, name = text(m.name, 14);
+    const d = this.data, name = text(m.name, SHEEP_NAME);
     if (d.status !== 'over' || d.players.indexOf(me) !== d.game.winner) throw new RuleError('Only the winner names a sheep.');
     if (d.sheepNamed) throw new RuleError(`You already named ${d.sheepNamed}.`);
     if (!name) throw new RuleError('A sheep needs a name.');

@@ -161,6 +161,19 @@ try {
   await live.click('button:has-text("Menu")'); assert.deepEqual(await live.evaluate(() => { const r = document.querySelector('.veil').getBoundingClientRect(); return [r.width, r.height]; }), [1366, 820]); for (let i = 0; i < 25; i++) { await live.keyboard.press(i % 7 === 6 ? 'Shift+Tab' : 'Tab'); assert.ok(await live.evaluate(() => document.querySelector('dialog').contains(document.activeElement))); }
   await live.keyboard.press('Escape'); assert.equal(await live.locator('dialog, .veil').count(), 0); console.log('ok  pictures at once,', await landed() / 2, 'cards landed, the keyboard stays in a popup');
   await playAll([live], { max: 400000, patience: 4000 }); await wait(1500); assert.ok(await live.locator('.victory').count()); console.log('ok  a whole game with the animations on');
+  // 1f. a name has 12 letters at most and always fits on its tag; only two or more named sheep move apart under the mouse
+  await live.click('.sheepform input'); await live.keyboard.type('Marie-Antoinette'); await live.click('text=Name her'); assert.match(await live.textContent('.sheepform'), /^Marie-Antoin joins/);
+  await live.click('.victory button:has-text("Play again")'); await wait(1500);
+  for (const named of [0, 1, 2, 4]) {
+    await live.evaluate(named => { const g = JSON.parse(localStorage.getItem('tpg.local')), s = g.state, me = s.turn; s.flock = ['Marie-Antoin', 'Bob', 'WWWWWWWWWWWW', 'Robespierre'].slice(0, named); s.sheepAt = s.sheepAt.map((_, i) => (i < 5 ? me : -1)); Object.assign(s.players[me].res, { wood: 2, brick: 0, sheep: 5, wheat: 1, ore: 1 }); localStorage.setItem('tpg.local', JSON.stringify(g)); }, named);
+    await live.reload(); await live.click('text=Hear the proclamation'); await live.click('text=SKIP'); await live.click('text=PLAY'); await live.click('text=Resume:'); await live.waitForSelector('[data-stack=sheep]'); await wait(900);
+    const lie = () => live.evaluate(() => [...document.querySelectorAll('[data-stack=sheep] .slot')].map(e => e.getBoundingClientRect().x)), before = await lie();
+    assert.equal(await live.locator('.sheepname').count(), named); assert.ok(await live.evaluate(() => [...document.querySelectorAll('.sheepname')].every(e => e.scrollWidth <= e.clientWidth + 1)), 'every name fits');
+    await live.hover('[data-stack=sheep]'); await wait(350); const moved = (await lie()).map((x, i) => Math.round(x - before[i])), open = moved.at(-1) > 40; assert.equal(open, named > 1, `${named} named: moved ${moved}`);
+    if (open) assert.ok(await live.evaluate(() => [...document.querySelectorAll('.sheepname')].every(e => { const r = e.getBoundingClientRect(); return [0.1, 0.5, 0.9].every(k => e.closest('.slot').contains(document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2))); })), 'every name can be read');
+    await live.mouse.move(600, 300); await wait(350); assert.deepEqual(await lie(), before);
+  }
+  console.log('ok  names fit on their tags, and two or more named sheep move apart');
   }
 
   if (part('online')) {

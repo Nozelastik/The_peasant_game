@@ -1,6 +1,6 @@
 // The game screen: rafts around the board, cards in hand, dice and actions on the right.
 // It shows a view and sends actions. It never changes the game itself.
-import { RESOURCES, COSTS } from '../engine/config.js';
+import { RESOURCES, COSTS, SHEEP_NAME } from '../engine/config.js';
 import * as R from '../engine/rules.js';
 import { geoOf } from '../engine/geometry.js';
 import { FORTUNE, CHOICES } from '../engine/fortune.js';
@@ -168,10 +168,10 @@ export function mountTable(app, game, { exit }) {
   function renderMine(prev) {
     const p = view.players[view.me], old = prev?.players[view.me];
     const stacks = RESOURCES.filter(r => p.res[r]).map(r => {
-      const n = p.res[r], vis = Math.min(n, 7), fresh = old ? Math.min(vis, Math.max(0, n - old.res[r])) : 0;
-      return h('div.stack', { 'data-stack': r, style: { '--n': vis }, title: `${n} ${RES_NAME[r]}` }, Array.from({ length: vis }, (_, i) => h('div.slot' + (i >= vis - fresh ? '.arriving' : ''), { style: { '--i': i } }, r === 'sheep' && view.mySheep[vis - 1 - i] ? namedSheep(view.mySheep[vis - 1 - i]) : card(r))), h('b.count', String(n)));
+      const n = p.res[r], names = r === 'sheep' ? view.mySheep.length : 0, vis = Math.min(n, Math.max(7, names)), fresh = old ? Math.min(vis, Math.max(0, n - old.res[r])) : 0;
+      // two or more sheep with a name: under the mouse they move apart, so that every name can be read (see fitHand)
+      return h('div.stack' + (names > 1 ? '.many' : ''), { 'data-stack': r, style: { '--n': vis, '--named': names }, title: names > 1 ? null : `${n} ${RES_NAME[r]}${names ? ': ' + view.mySheep[0] : ''}` }, Array.from({ length: vis }, (_, i) => h('div.slot' + (i >= vis - fresh ? '.arriving' : ''), { style: { '--i': i } }, r === 'sheep' && view.mySheep[vis - 1 - i] ? namedSheep(view.mySheep[vis - 1 - i]) : card(r))), h('b.count', String(n)));
     });
-    if (p.res.sheep && view.mySheep.length) stacks[RESOURCES.filter(r => p.res[r]).indexOf('sheep')].title += ': ' + view.mySheep.join(', ');
     const devs = [...p.dev].map((d, i, all) => {
       const ok = R.canPlayDev(view, d) && view.turn === view.me && (d.type !== 'roadBuilding' || R.canExtend(view, view.me)) && (d.type !== 'knight' || !raids || R.legalKnights(view, view.me).length > 0), fresh = old && i >= old.dev.length;
       return h('button.slot.devcard' + (fresh ? '.arriving' : '') + (ok ? '.ready' : ''), { type: 'button', 'data-stack': d.type, style: { '--i': i }, onclick: () => showDev(d), 'aria-label': `${DEV[d.type].name}. ${ok ? 'Can be played now.' : ''}` }, card(d.type));
@@ -206,6 +206,12 @@ export function mountTable(app, game, { exit }) {
       const right = Math.max(...[...own.children].map(c => c.getBoundingClientRect().right));
       if (right <= own.getBoundingClientRect().right - 10) break;
     }
+    const herd = $('.stack.many', own); if (!herd) return;
+    // How far the named sheep move apart: side by side, or as far as there is room between my name and the cards on the right.
+    const ui = uiScale(), at = herd.getBoundingClientRect(), devs = $('.devs', own), card = $('.slot', herd).offsetWidth, k = +herd.style.getPropertyValue('--named') - 1;
+    const end = ((devs?.children.length ? devs.getBoundingClientRect().left : own.getBoundingClientRect().right) - 12 - at.left) / ui, room = end + (at.left - $('.hand', own).getBoundingClientRect().left) / ui, tucked = herd.offsetWidth;
+    const reach = Math.max(0, Math.min(card + 3 - parseFloat(own.style.getPropertyValue('--step')), (room - tucked) / k));
+    herd.style.setProperty('--reach', reach + 'px'); herd.style.setProperty('--back', Math.max(0, tucked + k * reach - end) + 'px');
   }
   const refresh = () => { renderPanels(null); renderControls(); };
 
@@ -537,7 +543,7 @@ export function mountTable(app, game, { exit }) {
     if (game.kind === 'online' && view.me !== view.winner) return null;
     const box = h('form.sheepform'), done = name => fill(box, h('p', `${name} joins the flock. Look out for her in future games.`));
     if (game.sheepNamed) { done(game.sheepNamed); return box; }
-    const input = h('input', { type: 'text', maxLength: 14, placeholder: 'Name', 'aria-label': 'Name of the sheep' });
+    const input = h('input', { type: 'text', maxLength: SHEEP_NAME, placeholder: 'Name', 'aria-label': 'Name of the sheep' });
     box.onsubmit = e => { e.preventDefault(); const name = input.value.replace(/\s+/g, ' ').trim(); if (!name) return complain('A sheep needs a name.'); if (game.nameSheep(name) || game.kind === 'online') { if (game.kind === 'local') done(name); else { const wait = setInterval(() => { if (game.sheepNamed) { clearInterval(wait); done(game.sheepNamed); } }, 150); setTimeout(() => clearInterval(wait), 6000); } } };
     fill(box, h('div.sheeppic', card('sheep')), h('div', h('p', 'The winner names a sheep. She will turn up in future games.'), h('div.row', input, h('button.primary', { type: 'submit' }, 'Name her'))));
     return box;
