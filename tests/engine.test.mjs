@@ -630,3 +630,7 @@ test('expansion: a Knight card is a fed knight or a trained one, and there is no
   const u = act(t, 0, { type: 'build', what: 'knight', at: 20 }); assert.equal(R.defence(u, 0), 1); assert.equal(u.phase, 'main');
   post(t, 0, 33, 1, false); const w = act(t, 0, { type: 'build', what: 'knight', at: 33 }); assert.equal(R.defence(w, 0), 2, 'trained and woken');
 });
+test('artwork: every file in the list carries the fingerprint of what is in it', async () => {
+  const { readFileSync } = await import('node:fs'), { createHash } = await import('node:crypto'), dir = new URL('../public/assets/', import.meta.url), index = JSON.parse(readFileSync(new URL('index.json', dir)));
+  for (const [key, file] of Object.entries(index)) { const [path, v] = file.split('?v='); assert.equal(v, createHash('md5').update(readFileSync(new URL(path.split('/').map(encodeURIComponent).join('/'), dir))).digest('hex').slice(0, 8), `${key}: run "npm run assets"`); }
+});

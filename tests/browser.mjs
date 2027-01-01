@@ -90,14 +90,14 @@ const decide = page => page.evaluate(async () => {
   }
   click(end); return did('End turn');
 });
-async function playAll(pages, { until = () => false, max = 40000 } = {}) {
+async function playAll(pages, { until = () => false, max = 40000, patience = 400 } = {}) {
   let idle = 0;
   for (let n = 0; n < max; n++) {
     const said = await Promise.all(pages.map(decide));
     if (said.some(s => s === 'over')) return n;
     if (await until(n)) return n;
     idle = said.every(s => s === 'wait') ? idle + 1 : 0;
-    if (idle > 400) { await pages[0].screenshot({ path: `${SHOTS}/stuck.png` }); throw new Error('stuck: nobody can move'); }
+    if (idle > patience) { await pages[0].screenshot({ path: `${SHOTS}/stuck.png` }); throw new Error('stuck: nobody can move'); }
     await wait(4);
   }
   await pages[0].screenshot({ path: `${SHOTS}/stuck.png` });
@@ -148,6 +148,21 @@ try {
   const seen = await crew.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return [s.hexes.filter(h => h.terrain === 'fog').length, s.hexes.filter(h => h.number).length, document.querySelectorAll('.token').length]; }); assert.equal(left, seen[0]); assert.equal(seen[1], seen[2]); console.log('ok  sailed the fog:', 12 - left, 'tiles found');
   }
 
+  if (part('motion')) {
+  // 1e. with the animations on. Starting a game asks the server for no picture at all; cards fly into the hand and lie there; the keyboard stays in a popup
+  const live = await newPage('live', { reducedMotion: 'no-preference', serviceWorkers: 'block' }), asked = []; await toSetup(live); await live.click('text=One screen'); await live.uncheck('.check:has-text("Hide the cards") input'); await wait(800);
+  const heap = await live.context().newCDPSession(live); await heap.send('HeapProfiler.collectGarbage'); live.on('request', r => { if (r.resourceType() === 'image' && !r.url().startsWith('data:')) asked.push(r.url()); });
+  await live.click('text=Claim the island'); await live.waitForSelector('.tile'); assert.ok(await live.evaluate(() => [...document.images].every(i => i.complete && i.naturalWidth)), 'every picture is there at once'); await wait(700); assert.deepEqual(asked, []);
+  await live.evaluate(() => { window.__landed = 0; new MutationObserver(l => l.forEach(m => { if (m.target.classList.contains('landing')) window.__landed++; })).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] }); });
+  const landed = () => live.evaluate(() => window.__landed); let moves = 0; await playAll([live], { patience: 4000, until: async () => await landed() > 24 }); await wait(2500);
+  // a fortune card that waits to be read holds back what it gives, so first close what is open
+  while (await live.$('dialog.popup')) { await playAll([live], { patience: 4000, until: async () => ++moves % 3 === 0 }); await wait(2500); }
+  assert.deepEqual(await live.evaluate(() => [...document.querySelectorAll('.arriving, .landing, .flyer')].map(e => e.className)), [], 'every card has arrived');
+  await live.click('button:has-text("Menu")'); assert.deepEqual(await live.evaluate(() => { const r = document.querySelector('.veil').getBoundingClientRect(); return [r.width, r.height]; }), [1366, 820]); for (let i = 0; i < 25; i++) { await live.keyboard.press(i % 7 === 6 ? 'Shift+Tab' : 'Tab'); assert.ok(await live.evaluate(() => document.querySelector('dialog').contains(document.activeElement))); }
+  await live.keyboard.press('Escape'); assert.equal(await live.locator('dialog, .veil').count(), 0); console.log('ok  pictures at once,', await landed() / 2, 'cards landed, the keyboard stays in a popup');
+  await playAll([live], { max: 400000, patience: 4000 }); await wait(1500); assert.ok(await live.locator('.victory').count()); console.log('ok  a whole game with the animations on');
+  }
+
   if (part('online')) {
   // 2. three browsers, one room, expert map, expansion and fortune cards
   const pages = await Promise.all(['Ada', 'Bram', 'Cleo'].map(n => newPage(n)));
@@ -191,7 +206,7 @@ try {
   // 3. leave a local game, resume it, then do it all again without a network
   await solo.click('.victory button:has-text("Play again")'); assert.deepEqual(await solo.evaluate(() => JSON.parse(localStorage.getItem('tpg.local')).state.flock), ['Shaun']); let k = 0; await playAll([solo], { until: async () => ++k > 60 });
   const full = () => solo.evaluate(() => [!!document.fullscreenElement, document.querySelector('.zoom button:nth-child(3)').title]), toggle = async () => { await solo.click('.zoom button:nth-child(3)'); await solo.waitForTimeout(500); return full(); };
-  while (await solo.waitForTimeout(1500), await solo.$('dialog[open]')) { k = 0; await playAll([solo], { until: async () => ++k > 7 }); }      // wait for a moment without a popup
+  while (await solo.waitForTimeout(1500), await solo.$('dialog.popup')) { k = 0; await playAll([solo], { until: async () => ++k > 7 }); }      // wait for a moment without a popup
   assert.deepEqual([await toggle(), await toggle()], [[true, 'Leave full screen (Esc)'], [false, 'Full screen']]); console.log('ok  full screen, and back');
   const snap = () => solo.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return JSON.stringify([s.seq, s.buildings, s.roads, s.players.map(p => p.res)]); });
   const before = await snap(); solo.expectErrors = true; await solo.context().setOffline(true); await solo.reload();

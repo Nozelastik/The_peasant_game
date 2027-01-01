@@ -6,7 +6,7 @@ import { geoOf } from '../engine/geometry.js';
 import { FORTUNE, CHOICES } from '../engine/fortune.js';
 import { h, fill, $, popup, closePopup, popupKey, popupOpen, toast, complain, sleep, drawn, reduced, uiScale } from './dom.js';
 import { url, pictures, pieceIcon, paint } from './assets.js';
-import { card, deal, miniCards, namedSheep, fly } from './cards.js';
+import { card, deal, fly, lies, miniCards, namedSheep, spot } from './cards.js';
 import { createBoard } from './board.js';
 import { createDice } from './dice.js';
 import { sfx, soundOn, setSound } from './sound.js';
@@ -51,6 +51,8 @@ export function mountTable(app, game, { exit }) {
     return (raft && ((r && raft.querySelector(`[data-stack="${r}"]`)) || raft.querySelector(`[data-zone="${what}"]`))) || raft;
   };
   const t = {
+    // cards of my own hand: the next new one that has not come in yet, and where one lay that is gone now
+    fresh: key => el.mine.querySelector(`[data-stack="${key}"] .arriving, .arriving[data-stack="${key}"]`), left: key => before[key]?.pop(), get cardSize() { return $('.stack .slot', el.mine)?.offsetWidth || 74; },
     get me() { return view.me; }, get board() { return board; }, dice, name: plain, place, toast, bank: el.bank, pile: el.pile, fortunePile: el.fortune,
     get quietTurns() { return game.kind === 'local' && game.setup.hideHands; },
     get centre() { const r = el.boardHost.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * 0.46 }; },
@@ -59,7 +61,7 @@ export function mountTable(app, game, { exit }) {
     sail: () => el.raid && moveFleet((view.raid.at + 1) / rules.raid.steps),
     raid: e => new Promise(done => { const timer = game.kind === 'online' ? setTimeout(() => closePopup(), 14000) : 0; popup({ title: e.held ? RAID.held : RAID.lost, kind: 'verdict.landing', body: landing(e), actions: [{ label: e.held ? 'Good riddance' : 'So be it', primary: true }], onclose: () => { clearTimeout(timer); done(); } }); }),
     outcome: (title, what) => new Promise(done => popup({ title, kind: 'reveal.verdict', body: h('p', what), actions: [{ label: 'So be it', primary: true }], onclose: done })),
-    read: (title, face, mine) => new Promise(done => { const timer = mine ? 0 : setTimeout(() => closePopup(), 5000 + FORTUNE[face.slice(8)].text.length * 35); dealt(popup({ title, kind: 'reveal.fortune-read', body: card(face), actions: [{ label: FORTUNE[face.slice(8)].keep ? 'Keep it' : 'So be it', primary: true }], onclose: () => { clearTimeout(timer); done(); } })); }),
+    read: (title, face, mine) => new Promise(done => { let at; const timer = mine ? 0 : setTimeout(() => closePopup(), 5000 + FORTUNE[face.slice(8)].text.length * 35), dlg = popup({ title, kind: 'reveal.fortune-read', body: card(face), actions: [{ label: FORTUNE[face.slice(8)].keep ? 'Keep it' : 'So be it', primary: true }], onclose: () => { clearTimeout(timer); done(at); } }); at = lies(dlg); dealt(dlg); }),
     hexPoint: i => board.pointOf('hex', i),
     showTotal(d) { el.total.textContent = d[0] + d[1]; el.total.classList.toggle('seven', d[0] + d[1] === 7); el.total.animate([{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 260, easing: 'ease-out' }); },
     banner(text, p) {
@@ -95,11 +97,13 @@ export function mountTable(app, game, { exit }) {
     const prev = view && view.me === u.view.me && !u.first ? view : null;
     view = u.view; waiting = false; mode = null; picked = null;
     if (popupKey()?.startsWith('turn')) { const [, k] = popupKey().split(':'); if (k !== `${view.turnNo}.${view.phase}`) closePopup(); }
+    before = prev && !rushed ? handNow() : {};
     renderPanels(prev && !rushed ? prev : null);
     renderControls();
     board.render(view, rushed || u.first);
     if (!rushed) { await drawn(); if (dead) return; }
-    if (!rushed) for (const e of u.events) await AFTER[e.t]?.(e, t);
+    try { if (!rushed) for (const e of u.events) await AFTER[e.t]?.(e, t); }
+    finally { el.mine.querySelectorAll('.arriving').forEach(c => c.classList.remove('arriving')); }      // whatever came in without a flight of its own
     shown = view;
     if (view.phase === 'over') setTimeout(() => !dead && victory(), rushed || u.first ? 0 : 900);
   }
@@ -169,19 +173,30 @@ export function mountTable(app, game, { exit }) {
     });
     if (p.res.sheep && view.mySheep.length) stacks[RESOURCES.filter(r => p.res[r]).indexOf('sheep')].title += ': ' + view.mySheep.join(', ');
     const devs = [...p.dev].map((d, i, all) => {
-      const ok = R.canPlayDev(view, d) && view.turn === view.me && (d.type !== 'roadBuilding' || R.canExtend(view, view.me)) && (d.type !== 'knight' || !raids || R.legalKnights(view, view.me).length > 0), fresh = old && i >= old.dev.length && all.length > old.dev.length;
-      return h('button.slot.devcard' + (fresh ? '.arriving' : '') + (ok ? '.ready' : ''), { type: 'button', style: { '--i': i }, onclick: () => showDev(d), 'aria-label': `${DEV[d.type].name}. ${ok ? 'Can be played now.' : ''}` }, card(d.type));
+      const ok = R.canPlayDev(view, d) && view.turn === view.me && (d.type !== 'roadBuilding' || R.canExtend(view, view.me)) && (d.type !== 'knight' || !raids || R.legalKnights(view, view.me).length > 0), fresh = old && i >= old.dev.length;
+      return h('button.slot.devcard' + (fresh ? '.arriving' : '') + (ok ? '.ready' : ''), { type: 'button', 'data-stack': d.type, style: { '--i': i }, onclick: () => showDev(d), 'aria-label': `${DEV[d.type].name}. ${ok ? 'Can be played now.' : ''}` }, card(d.type));
     });
     for (const k of p.kept) {
       const no = R.whyNotKept(view, view.me, k), wait = R.turnsLeft(view, k);
-      devs.push(h('button.slot.devcard' + (no ? '' : '.ready'), { type: 'button', style: { '--i': devs.length }, onclick: () => showKept(k), 'aria-label': `Kept fortune card: ${FORTUNE[k.card].name}. ${no || 'Can be used now.'}` }, card('fortune-' + k.card), wait > 0 && h('b.wait', `${wait} turn${wait > 1 ? 's' : ''}`)));
+      devs.push(h('button.slot.devcard' + (old && p.kept.length > old.kept.length && k === p.kept.at(-1) ? '.arriving' : '') + (no ? '' : '.ready'), { type: 'button', 'data-stack': 'fortune-' + k.card, style: { '--i': devs.length }, onclick: () => showKept(k), 'aria-label': `Kept fortune card: ${FORTUNE[k.card].name}. ${no || 'Can be used now.'}` }, card('fortune-' + k.card), wait > 0 && h('b.wait', `${wait} turn${wait > 1 ? 's' : ''}`)));
     }
     el.mine.replaceChildren(...(marker(view.me) || []).filter(Boolean), h('article.raft.own' + (acting().includes(view.me) ? '.active' : ''), { 'data-player': view.me, style: paint(p.colour) },
       h('div.ident', h('header', h('img.face', { src: url(`players/${p.colour}`), alt: '' }), h('h3', p.name), vp(p, view.me)), pieces(p), h('div.awards', awards(view.me))),
       h('div.hand', { 'data-zone': 'res' }, stacks.length ? stacks : h('p.empty', 'No resources. The land may yet provide.')),
       h('div.devs', { 'data-zone': 'dev', style: { '--n': devs.length } }, devs), played(p)));
     fitHand();
-    setTimeout(() => el.mine.querySelectorAll('.arriving').forEach(c => c.classList.remove('arriving')), reduced() ? 0 : 620);
+    for (const s of el.mine.querySelectorAll('.stack')) {                      // the other cards make room instead of jumping aside
+      const was = before.x?.[s.dataset.stack], by = (was - s.getBoundingClientRect().x) / uiScale();
+      if (Math.abs(by) > 1 && !reduced()) s.animate([{ transform: `translateX(${by}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+    }
+  }
+  // Where every card of my hand lies right now, by what it is, and where each stack begins.
+  let before = {};
+  function handNow() {
+    const out = { x: {} };
+    for (const s of el.mine.querySelectorAll('.stack')) { out[s.dataset.stack] = [...s.querySelectorAll('.slot')].map(spot); out.x[s.dataset.stack] = s.getBoundingClientRect().x; }
+    for (const c of el.mine.querySelectorAll('.devcard')) (out[c.dataset.stack] ||= []).push(spot(c));
+    return out;
   }
   // A big hand must never cover itself up: tighten the fans first, then shrink the cards.
   function fitHand() {

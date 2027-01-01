@@ -1,5 +1,5 @@
 // Physical cards: what they look like and how they fly.
-import { h, $, reduced, uiScale } from './dom.js';
+import { h, $, reduced, sleep, uiScale } from './dom.js';
 import { url, has } from './assets.js';
 import { DEV } from '../flavour.js';
 import { FORTUNE } from '../engine/fortune.js';
@@ -28,6 +28,8 @@ export const namedSheep = name => { const c = card('sheep'); c.append(h('span.sh
 // Little row of cards for popups, notices and costs.
 export const miniCards = res => h('span.minis', Object.entries(res).filter(([, n]) => n > 0).map(([r, n]) => h('span.mini', { title: `${n} ${r}` }, card(r), n > 1 && h('b', String(n)))));
 
+// Where a card of the hand lies: its middle on the screen, its width and its angle.
+export const spot = slot => { const { x, y } = centre(slot), m = new DOMMatrix(getComputedStyle(slot).transform); return { x, y, size: slot.offsetWidth, tilt: (Math.atan2(m.b, m.a) * 180) / Math.PI }; };
 const centre = t => { const r = t instanceof Element ? t.getBoundingClientRect() : t; return r.width === undefined ? { x: r.x, y: r.y } : { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; };
 // Send one card through the air. face null = stays face-down. flip = turns over on the way. from: a card that lies there already,
 // at its full size, leaves without fading in. to: `level` makes it arrive straight.
@@ -38,7 +40,7 @@ export function fly({ from, to, face = null, back = 'resource', flip = false, de
   const inner = h('div.flyer-in', face && h('div.side.front', card(face)), h('div.side.back', card(null, back)));
   const full = Math.max(size, endSize), el = h('div.flyer', { style: { width: full * uiScale() + 'px' } }, inner);      // drawn once, at its largest
   $('#fx').append(el);
-  const r0 = lying ? 0 : -14 + Math.random() * 28 + spin, r1 = level ? 0 : -5 + Math.random() * 10, k0 = size / full, k1 = endSize / full, lift = Math.min(130, 40 + Math.abs(a.x - b.x) * 0.16);
+  const r0 = lying ? from.tilt || 0 : -14 + Math.random() * 28 + spin, r1 = level ? 0 : -5 + Math.random() * 10, k0 = size / full, k1 = endSize / full, lift = Math.min(130, 40 + Math.abs(a.x - b.x) * 0.16);
   const T = (p, dy, r, s) => `translate(${p.x}px,${p.y + dy}px) translate(-50%,-50%) rotate(${r}deg) scale(${s})`;
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   const move = el.animate([...(lying ? [{ transform: T(a, 0, r0, k0), opacity: 1 }] : [{ transform: T(a, 0, r0, k0 * 0.6), opacity: 0 }, { transform: T(a, -14, r0, k0), opacity: 1, offset: 0.14 }]), { transform: T(mid, -lift, (r0 + r1) / 2, Math.min(1, (k0 + k1) / 2 * 1.08)), offset: 0.56 }, { transform: T(b, 0, r1, k1), opacity: 1 }], { duration: ms, delay, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'both' });
@@ -46,6 +48,20 @@ export function fly({ from, to, face = null, back = 'resource', flip = false, de
   inner.style.transform = `rotateY(${up}deg)`;
   if (flip) inner.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(180deg)', offset: 0.3 }, { transform: 'rotateY(0deg)' }], { duration: ms, delay, fill: 'both', easing: 'ease-in-out' });
   return move.finished.catch(() => {}).then(() => el.remove());
+}
+
+// A card that is new in the hand makes the journey itself, from wherever it came from to its place. No copy that is swapped for the
+// real one at the end, so nothing can jump, and whatever happens to the animation, the card is there.
+export function land(slot, { from, size = 60, tilt, delay = 0, ms = 640, lying = false }) {
+  slot.classList.remove('arriving');
+  if (reduced() || document.hidden || !from) return Promise.resolve();
+  const a = centre(from), b = spot(slot), ui = uiScale(), x = (a.x - b.x) / ui, y = (a.y - b.y) / ui, k = size / b.size, r = tilt ?? -14 + Math.random() * 28, lift = Math.min(130, 40 + Math.abs(a.x - b.x) * 0.16) / ui;
+  if (![x, y, k].every(Number.isFinite)) return Promise.resolve();
+  const T = (x, y, r, s) => `translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`;
+  slot.classList.add('landing');
+  const move = slot.animate([...(lying ? [{ transform: T(x, y, r, k), opacity: 1 }] : [{ transform: T(x, y, r, k * 0.6), opacity: 0 }, { transform: T(x, y - 14 / ui, r, k), opacity: 1, offset: 0.14 }]),
+    { transform: T(x / 2, y / 2 - lift, (r + b.tilt) / 2, ((k + 1) / 2) * 1.04), offset: 0.56 }, { transform: T(0, 0, b.tilt, 1), opacity: 1 }], { duration: ms, delay, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'backwards' });
+  return move.finished.catch(() => {}).then(() => slot.classList.remove('landing'));
 }
 
 // A card flies from a pile straight to its place in a popup, turning over on the way, while the popup appears around it. One
@@ -61,7 +77,7 @@ export function deal(dlg, { from, back = 'dev', ms = 820 }) {
   const move = el.animate([{ transform: T(a, 0, 0, k) }, { transform: T({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, -60, tilt + 9, (1 + k) / 2), offset: 0.5 }, { transform: T(b, 0, tilt, 1) }], { ...all, easing: 'cubic-bezier(.35,.05,.25,1)' });
   inner.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(180deg)', offset: 0.15 }, { transform: 'rotateY(0deg)', offset: 0.85 }, { transform: 'rotateY(0deg)' }], { ...all, easing: 'ease-in-out' });
   sheet.animate([{ opacity: 0, transform: 'translateY(18px) scale(.97)' }, { opacity: 0, transform: 'translateY(18px) scale(.97)', offset: 0.45 }, { opacity: 1, transform: 'none' }], { duration: ms, easing: 'ease-out', fill: 'backwards' });
-  return move.finished.catch(() => {}).then(() => { slot.style.visibility = ''; el.remove(); });
+  return Promise.race([move.finished.catch(() => {}), sleep(ms + 400)]).then(() => { slot.style.visibility = ''; el.remove(); });      // the card shows even if the browser never finishes the flight
 }
 // Where a popup's card lies, for a flight that goes on from there.
-export const lies = dlg => { const slot = dlg?.querySelector('.card'); if (!slot) return null; const { x, y } = centre(slot); return { x, y, size: slot.offsetWidth }; };
+export const lies = dlg => { const slot = dlg?.querySelector('.card'); return slot && spot(slot); };
