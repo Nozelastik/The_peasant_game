@@ -1,5 +1,5 @@
 // Moves between screens.
-import { loadAssets } from './ui/assets.js';
+import { allUrls, loadAssets } from './ui/assets.js';
 import { titleScreen, proclamation, setupScreen, lobbyScreen } from './ui/screens.js';
 import { mountTable } from './ui/table.js';
 import { music } from './ui/sound.js';
@@ -39,8 +39,9 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(async () => {
     await new Promise(r => setTimeout(r, 2500));
     const mine = performance.getEntriesByType('resource').map(e => e.name).filter(u => u.startsWith(location.origin) && !u.includes('/audio/') && !u.includes('/api/'));
-    const cache = await caches.open('peasants-1');
-    await Promise.allSettled([location.origin + location.pathname, ...new Set(mine)].map(u => cache.add(u)));
+    const cache = await caches.open('peasants-2'), had = (await cache.keys()).map(r => r.url), now = new Set(allUrls().map(u => new URL(u, document.baseURI).href));
+    await Promise.allSettled(had.filter(u => u.includes('?v=') && !now.has(u)).map(u => cache.delete(u)));      // older versions of a drawing
+    await Promise.allSettled([location.origin + location.pathname, ...new Set(mine)].filter(u => !u.includes('?v=') || !had.includes(u)).map(u => cache.add(u)));
   }).catch(() => {});
 }
 addEventListener('unhandledrejection', e => { console.error(e.reason); complain('Something went wrong. If the game looks stuck, reload: your progress is saved.'); });

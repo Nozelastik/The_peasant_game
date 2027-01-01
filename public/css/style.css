@@ -109,6 +109,7 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 .left, .side, .mine { position: relative; z-index: 2; }
 /* Each of these is a surface of its own for the browser. Otherwise the whole page is one, and is painted again when a card or a die starts to move. */
 .board, .left, .side, .mine, .ribbon, #toasts { will-change: transform; }
+.table.setting > * { visibility: hidden; } .table.setting::after { content: "Laying out the island…"; position: fixed; inset: 0; display: grid; place-content: center; font: 600 30px/1.2 var(--display); color: var(--paper); }
 .left { grid-area: others; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-height: 0; padding-top: 44px; }
 .others { --mini: 40px; display: grid; grid-template-rows: repeat(var(--count), minmax(0, max-content)); gap: 10px; min-height: 0; align-content: start; }
 .middle { grid-area: middle; position: relative; min-width: 0; min-height: 0; }
@@ -165,6 +166,7 @@ input.code { font: 600 32px/1.1 var(--code); letter-spacing: .2em; text-align: c
 
 /* cards */
 .card { position: relative; aspect-ratio: 300 / 420; border-radius: 5.4% / 3.9%; box-shadow: 0 2px 5px #0009; background: #6b5233; }
+.card.fortune, .card[class*=dev-] { background: #e4d9b5; }
 .card img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
 .minis { display: inline-flex; gap: 5px; vertical-align: middle; }
 .mini { position: relative; display: inline-block; width: 23px; } .mini.big { width: 34px; }

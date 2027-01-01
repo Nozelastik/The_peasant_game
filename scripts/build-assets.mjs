@@ -1,7 +1,8 @@
 // Looks through public/assets and writes public/assets/index.json, the list the
 // game reads at start-up. Drop in "wood.png" next to the placeholder "wood.svg"
 // and yours wins: no code to edit. Runs by itself on `npm start` and on deploy.
-import { readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, extname, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FORTUNE } from '../public/js/engine/fortune.js';
@@ -28,7 +29,9 @@ for (const { rel, rank, placeholder, key: k } of list) {
   if (!key) { console.log(`  NOT USED: ${rel}   no picture or sound has this name, see docs/ARTWORK.md`); continue; }
   if (!found[key] || score < found[key].score) found[key] = { rel, score };
 }
-const index = Object.fromEntries(Object.keys(found).sort().map(k => [k, found[k].rel]));
+// "?v=" is a fingerprint of the file. Browsers may keep a picture for good (see public/_headers): a new version has a new address.
+const print = rel => createHash('md5').update(readFileSync(join(root, rel))).digest('hex').slice(0, 8);
+const index = Object.fromEntries(Object.keys(found).sort().map(k => [k, `${found[k].rel}?v=${print(found[k].rel)}`]));
 writeFileSync(join(root, 'index.json'), JSON.stringify(index, null, 1) + '\n');
-const own = Object.values(index).filter(v => !v.startsWith('placeholder/'));
+const own = Object.values(found).map(f => f.rel).filter(v => !v.startsWith('placeholder/')).sort();
 console.log(`Artwork index: ${Object.keys(index).length} files, ${own.length} of them yours: ${own.join(', ')}.`);

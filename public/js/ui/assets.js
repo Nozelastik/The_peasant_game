@@ -5,16 +5,24 @@ const inline = {};
 const BASE = 'assets/';
 
 export const has = key => key in index;
-export const url = key => (index[key] ? BASE + index[key].split('/').map(encodeURIComponent).join('/') : '');
+export const url = key => { if (!index[key]) return ''; const [path, v] = index[key].split('?'); return BASE + path.split('/').map(encodeURIComponent).join('/') + (v ? '?' + v : ''); };
+export const allUrls = () => Object.keys(index).map(url);
+
+const kept = [];
+let loaded = null;
+// Resolves when every picture is here and ready to draw, or after a while on a bad connection.
+export const pictures = (patience = 8000) => Promise.race([loaded, new Promise(r => setTimeout(r, patience))]);
 
 export async function loadAssets() {
   index = await (await fetch(BASE + 'index.json', { cache: 'no-cache' })).json();
   // SVG pieces are inlined so they can be painted in the player's colour.
-  await Promise.all(Object.keys(index).filter(k => k.startsWith('pieces/') && index[k].endsWith('.svg')).map(async k => { inline[k] = await (await fetch(url(k))).text(); }));
+  await Promise.all(Object.keys(index).filter(k => k.startsWith('pieces/') && /\.svg(\?|$)/.test(index[k])).map(async k => { inline[k] = await (await fetch(url(k))).text(); }));
   const css = document.documentElement.style;
   for (const k of ['board/table', 'ui/raft', 'ui/paper', 'ui/tray', 'board/frame']) if (has(k)) css.setProperty('--img-' + k.split('/')[1], `url("${new URL(url(k), document.baseURI)}")`);
-  // Warm the cache so the first card does not pop in late (and so offline play has it).
-  for (const k of Object.keys(index)) if (!/\.(mp3|ogg|wav)$/.test(index[k]) && !k.startsWith('backgrounds/')) new Image().src = url(k);
+  // Fetch and unpack every picture now, and hold on to it: one that nobody holds may be thrown away and asked for again later,
+  // and until the answer comes there is a bare tile or an empty card.
+  for (const k of Object.keys(index)) if (!/\.(mp3|ogg|wav)(\?|$)/.test(index[k]) && !k.startsWith('backgrounds/')) { const i = new Image(); i.src = url(k); kept.push(i); }
+  loaded = Promise.all(kept.map(i => i.decode().catch(() => {})));
 }
 // A board piece as SVG markup, w x h, for a player colour.
 // Looks for "pieces/city-red", then "pieces/city".

@@ -5,7 +5,7 @@ import * as R from '../engine/rules.js';
 import { geoOf } from '../engine/geometry.js';
 import { FORTUNE, CHOICES } from '../engine/fortune.js';
 import { h, fill, $, popup, closePopup, popupKey, popupOpen, toast, complain, sleep, drawn, reduced, uiScale } from './dom.js';
-import { url, pieceIcon, paint } from './assets.js';
+import { url, pictures, pieceIcon, paint } from './assets.js';
 import { card, deal, miniCards, namedSheep, fly } from './cards.js';
 import { createBoard } from './board.js';
 import { createDice } from './dice.js';
@@ -85,6 +85,7 @@ export function mountTable(app, game, { exit }) {
     if (view && !dead) { renderControls(); openForced(); }
   }
   async function present(u) {
+    if (!board) { root.classList.add('setting'); await pictures(); root.classList.remove('setting'); if (dead) return; }      // no bare tiles or empty cards
     const rushed = queue.length > 2 || document.hidden;      // we fell behind: skip the theatre
     if (u.handover) await handover(u.view);
     if (dead) return;
