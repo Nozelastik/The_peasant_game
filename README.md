@@ -1,6 +1,6 @@
 # The Peasant Game
 
-A browser board game for 2 to 6 players: online rooms with a join code, or pass and play on one screen. With an optional expansion, The King's Revenge: knights defend the island together, block roads and push each other around, and the weakest defender loses a city.
+A browser board game for 3 to 6 players: online rooms with a join code, or pass and play on one screen. With an optional expansion, The King's Revenge: knights defend the island together, block roads and push each other around, and the weakest defender loses a city.
 
 | I want to… | Read |
 |---|---|
