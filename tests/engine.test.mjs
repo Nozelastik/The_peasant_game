@@ -47,7 +47,7 @@ test('beginner setup: everything is placed, colours are random, no placement and
     assert.deepEqual(of('red'), res({ wheat: 1, sheep: 1, wood: 1 })); assert.deepEqual(of('orange'), res({ brick: 1, sheep: 1, wheat: 1 })); assert.deepEqual(of('green'), res({ wheat: 1, brick: 2 }));
     for (const v of Object.keys(s.buildings)) assert.ok(GEO.vertices[v].adj.every(a => !s.buildings[a]));
     Object.entries(s.roads).forEach(([e, p]) => assert.ok([GEO.edges[e].a, GEO.edges[e].b].some(v => s.buildings[v]?.p === p)));
-    for (const n of [2, 3]) assert.ok(!newGame(n, seed, 'peasant').players.some(p => p.colour === 'red'));
+    assert.ok(!newGame(3, seed, 'peasant').players.some(p => p.colour === 'red'));
   }
   assert.equal(seen.size, 4); assert.equal(firsts.size, 4);
 });
@@ -85,7 +85,7 @@ test('5 or 6 players: two people act in every turn, the second without dice and 
 });
 test('5 or 6 players: the second player can win in his own half', () => {
   const s = newGame(6, 2, 'peasant'), f = s.turn, w = (f + 3) % 6; s.phase = 'main'; s.rolled = true; s.players[w].dev = Array(10).fill(0).map(() => ({ type: 'victoryPoint', turn: 0 })); assert.equal(act(s, f, { type: 'endTurn' }).winner, w);
-  assert.throws(() => newGame(5, 1, 'peasant', { raid: true }), /2 to 4 players/); assert.equal(R.twoIsTwelve(s), false);
+  assert.throws(() => newGame(5, 1, 'peasant', { raid: true }), /3 to 4 players/); assert.equal(R.twoIsTwelve(s), false);
 });
 test('5 or 6 players, knight mode: 30 shuffled hexes, no red numbers side by side, own placement', () => {
   for (let seed = 1; seed < 30; seed++) { const s = newGame(6, seed, 'knight'), G = geoOf(s), hot = i => [6, 8].includes(s.hexes[i].number); assert.deepEqual(s.hexes.map(h => h.terrain).sort(), FACES.map(f => f.replace(/\d/g, '')).sort()); assert.ok(!G.hexes.some((h, i) => hot(i) && h.adj.some(hot))); assert.equal(s.phase, 'setupSettlement'); }
@@ -299,8 +299,8 @@ test('saving: a game survives JSON and carries on identically', () => {
 test('whole games with 5 and 6 players run to the end', () => {
   for (const n of [5, 6]) for (const mode of ['peasant', 'knight']) for (const fortune of [true, false]) for (let seed = 1; seed < 5; seed++) { const s = playOut(n, seed * 17 + n, mode, { options: { fortune }, onStep: g => { assert.deepEqual(total(g), res({ wood: 24, brick: 24, sheep: 24, wheat: 24, ore: 24 })); assert.equal(R.secondHalf(g) && g.offers.length > 0, false); } }); assert.equal(s.phase, 'over'); assert.ok(R.totalPoints(s, s.winner) >= 12); }
 });
-test('whole games: 2 to 4 players, both modes, no cards invented or lost, legal piece counts', () => {
-  for (const options of [{}, { raid: true, fortune: false }, { raid: true, fight: true }]) for (const mode of ['peasant', 'knight']) for (let n = 2; n <= 4; n++) for (let seed = 0; seed < 8; seed++) {
+test('whole games: 3 or 4 players, both modes, no cards invented or lost, legal piece counts', () => {
+  for (const options of [{}, { raid: true, fortune: false }, { raid: true, fight: true }]) for (const mode of ['peasant', 'knight']) for (let n = 3; n <= 4; n++) for (let seed = 0; seed < 12; seed++) {
     const bank = 19;
     const s = playOut(n, seed * 31 + n, mode, { options, styles: options.fight ? ['brawler', 'brawler', 'normal', 'idle'] : [], onStep: g => {
       for (const r of RESOURCES) { assert.equal(total(g)[r], bank); assert.ok(g.bank[r] >= 0); }
@@ -498,14 +498,14 @@ test('a rolled 7: 8 cards or more lose half, rounded down; 7 are safe; a knight 
   s.players[0].dev = [{ type: 'knight', turn: 0 }]; const k = act(s, 0, { type: 'playDev', card: 'knight' }); assert.equal(k.phase, 'robber'); assert.deepEqual(k.players.map(p => R.count(p.res)), hands);
 });
 test('named sheep are single cards that travel, and only their holder sees them', () => {
-  const s0 = R.createGame({ mode: 'knight', players: [{ name: 'a', colour: 'red' }, { name: 'b', colour: 'blue' }], flock: Array.from({ length: 19 }, (_, i) => 'S' + i) }, seeded(1)); let s = skipSetup(s0); s.phase = 'main'; s.rolled = true;
-  for (const p of [0, 1]) give(s, p, Object.fromEntries(RESOURCES.map(r => [r, -s.players[p].res[r]]))); give(s, 0, { sheep: 3 }); give(s, 1, { ore: 1 });
+  const s0 = R.createGame({ mode: 'knight', players: [{ name: 'a', colour: 'red' }, { name: 'b', colour: 'blue' }, { name: 'c', colour: 'orange' }], flock: Array.from({ length: 19 }, (_, i) => 'S' + i) }, seeded(1)); let s = skipSetup(s0); s.phase = 'main'; s.rolled = true;
+  for (const p of [0, 1, 2]) give(s, p, Object.fromEntries(RESOURCES.map(r => [r, -s.players[p].res[r]]))); give(s, 0, { sheep: 3 }); give(s, 1, { ore: 1 });
   s = act(s, 0, { type: 'offer', give: { sheep: 1 }, want: { ore: 1 }, to: 1 }); const mine = R.viewFor(s, 0).mySheep; assert.equal(mine.length, 3); assert.equal(R.viewFor(s, 1).mySheep.length, 0); assert.equal(R.viewFor(s, 1).sheepAt, undefined);
   s = act(s, 1, { type: 'accept', id: s.offers[0].id }); const [gone] = R.viewFor(s, 1).mySheep; assert.ok(mine.includes(gone)); assert.equal(R.viewFor(s, 0).mySheep.length, 2);
 });
 
 test('the dice are fair: real generator, every total at its expected rate, and no memory of the last roll', () => {
-  const s = skipSetup(newGame(2, 3)); s.phase = 'roll'; s.friendlyUsed = true;
+  const s = skipSetup(newGame(3, 3)); s.phase = 'roll'; s.friendlyUsed = true;
   const N = 60000, seen = Array(13).fill(0); let sevens = 0, again = 0, last = 0;
   for (let i = 0; i < N; i++) {
     const [a, b] = R.apply(s, s.turn, { type: 'roll' }).state.dice, t = a + b;       // no seed: what players get
@@ -527,10 +527,10 @@ test('expansion: switched off, it changes nothing at all', () => {
   const s = newGame(4, 3, 'peasant'); for (const k of ['knights', 'raid', 'ship', 'fallen', 'flee']) assert.ok(!(k in s)); assert.ok(!('medals' in s.players[0])); assert.equal(R.rulesOf(s).victoryPoints, 12); assert.equal(R.rulesOf(s).largestArmyMin, 3);
   const m = mainPhase(); give(m, 0, { sheep: 2, ore: 2, wheat: 2 }); no(m, 0, { type: 'build', what: 'knight', at: 3 }, /cannot build/); no(m, 0, { type: 'wake', at: 3 }, /no knights/); no(m, 0, { type: 'chase', at: 3 }, /no knights/); no(m, 0, { type: 'moveKnight', from: 3, to: 4 }, /no knights/); no(m, 0, { type: 'fleeTo', at: 3 }); no(m, 0, { type: 'loseCity', at: 3 });
   const old = newGame(3, 2, 'peasant'); delete old.options; assert.equal(R.rulesOf(old).house.fortune, true); assert.ok(R.viewFor(old, 0));          // a game saved before there were options
-  assert.deepEqual(R.createGame({ mode: 'peasant', options: { raid: 'yes', fortune: 0, x: 1 }, players: names(2) }).options, { raid: false, fortune: true });
+  assert.deepEqual(R.createGame({ mode: 'peasant', options: { raid: 'yes', fortune: 0, x: 1 }, players: names(3) }).options, { raid: false, fortune: true });
 });
 test('expansion: everybody starts with a settlement and a city, in both modes', () => {
-  for (const n of [2, 3, 4]) for (const mode of ['peasant', 'knight']) {
+  for (const n of [3, 4]) for (const mode of ['peasant', 'knight']) {
     const s = skipSetup(newGame(n, 5, mode, RAIDS)); s.players.forEach((p, i) => { assert.equal(R.publicPoints(s, i), 3); assert.deepEqual(p.left, { road: 13, settlement: 4, city: 3 }); assert.ok(R.count(p.res) > 0); }); assert.equal(R.raidStrength(s), n);
   }
 });
@@ -633,4 +633,7 @@ test('expansion: a Knight card is a fed knight or a trained one, and there is no
 test('artwork: every file in the list carries the fingerprint of what is in it', async () => {
   const { readFileSync } = await import('node:fs'), { createHash } = await import('node:crypto'), dir = new URL('../public/assets/', import.meta.url), index = JSON.parse(readFileSync(new URL('index.json', dir)));
   for (const [key, file] of Object.entries(index)) { const [path, v] = file.split('?v='); assert.equal(v, createHash('md5').update(readFileSync(new URL(path.split('/').map(encodeURIComponent).join('/'), dir))).digest('hex').slice(0, 8), `${key}: run "npm run assets"`); }
+});
+test('three players at least, in every game', () => {
+  for (const mode of ['peasant', 'knight']) for (const options of [undefined, { raid: true }, { sea: 'world' }]) { assert.throws(() => R.createGame({ mode, options, players: names(2) }), /3 to/); R.createGame({ mode, options, players: names(3) }); }
 });

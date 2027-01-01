@@ -6,7 +6,7 @@ import { SEA, SCENARIOS, isSea } from './scenarios.js';
 
 export const RESOURCES = ['wood', 'brick', 'sheep', 'wheat', 'ore'];
 export const DEV_TYPES = ['knight', 'roadBuilding', 'yearOfPlenty', 'monopoly', 'victoryPoint'];
-export const MAX_PLAYERS = 6;
+export const MIN_PLAYERS = 3, MAX_PLAYERS = 6;
 export const COLOURS = ['red', 'blue', 'orange', 'green', 'white', 'purple'];
 export const coloursFor = max => COLOURS.slice(0, max > 4 ? 6 : 4);      // the last two only come out for 5 or 6 players
 
@@ -94,7 +94,7 @@ const PEASANT = {
   handLimit: 7,               // more than this on a 7 and you discard half
   longestRoadMin: 5,
   largestArmyMin: 3,
-  // [2-4 players, 5-6 players]
+  // [3-4 players, 5-6 players]
   bankPerResource: [19, 24],
   deck: [
     { knight: 14, roadBuilding: 2, yearOfPlenty: 2, monopoly: 2, victoryPoint: 5 },
@@ -143,7 +143,7 @@ export const cleanOptions = o => {
 };
 // How many can play what was chosen.
 export const maxFor = o => (o?.sea ? SEA.players[1] : o?.raid ? 4 : MAX_PLAYERS);
-export const minFor = o => (o?.sea ? SEA.players[0] : 2);
+export const minFor = o => (o?.sea ? SEA.players[0] : MIN_PLAYERS);
 export const modeFor = (mode, o) => (o?.sea && SCENARIOS[o.sea].world ? 'knight' : mode);      // the open world is never printed anywhere
 const seaRules = (mode, { sea: id, house, fortune }) => ({
   ...MODES[mode], start: null, terrain: null, numbers: null, ports: null, portSpots: null, big: null,

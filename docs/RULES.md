@@ -4,13 +4,13 @@
 
 Two things differ from the rulebook, to make the colours more even:
 - **Two pairs of numbers have changed places:** the 8 and the 11 at the top, the 6 and the 9 at the bottom left.
-- **Red sits out** with two or three players. The rulebook leaves out white, which is our green.
+- **Red sits out** with three players. The rulebook leaves out white, which is our green.
 
 **Knight** is the expert game: land, numbers and harbours are shuffled (a 6 and an 8 are never neighbours) and players place their own pieces.
 
 Two more choices at setup, on top of either mode: with or without **The King's Revenge** (the expansion, below), and with or without **fortune cards**. Choosing the expansion switches fortune cards off, but you can switch them back on.
 
-Both play to 12 VP with 2 to 6 players (13 with the expansion, which is for 2 to 4). Victory Point cards never show in anyone's VP count, including your own, until the game ends. They still count: reach 12 with them on your turn and you win.
+Both play to 12 VP with 3 to 6 players (13 with the expansion, which is for 3 or 4). Victory Point cards never show in anyone's VP count, including your own, until the game ends. They still count: reach 12 with them on your turn and you win.
 
 ## House rules
 
@@ -31,7 +31,7 @@ Each can be switched off in the `HOUSE` list of `public/js/engine/config.js`.
 
 ## Five or six players
 
-Only when 5 or 6 people play. With 2 to 4 nothing changes. The source is the official French 5-6 extension (2025).
+Only when 5 or 6 people play. With 3 or 4 nothing changes. The source is the official French 5-6 extension (2025).
 
 - **Island:** 30 hexes and 11 harbours. The Peasant map is the printed one, houses included, except that two pairs of numbers have changed places to make the colours more even: the 2 of the wheat in the second row and the 3 of the wheat in the sixth, and the 9 of the wood next to that one and the 8 of the ore in the last row. The Knight map is shuffled.
 - **Players:** white and purple join. With 5, the houses of the missing colour stay on the board. They block the corners around them and earn nothing.

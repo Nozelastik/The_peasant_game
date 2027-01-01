@@ -3,6 +3,7 @@ import { allUrls, loadAssets } from './ui/assets.js';
 import { titleScreen, proclamation, setupScreen, lobbyScreen } from './ui/screens.js';
 import { mountTable } from './ui/table.js';
 import { music } from './ui/sound.js';
+import { minFor } from './engine/config.js';
 import { $, complain, closePopup, popup, h } from './ui/dom.js';
 
 const app = $('#app');
@@ -23,7 +24,8 @@ function table(game) {
   clear(); music('game');
   unmount = mountTable(app, game, { exit(how) {
     if (how === 'lobby') return lobby(game);
-    if (how === 'restart') return table(game.restart());
+    if (how === 'restart' && game.setup.players.length >= minFor(game.setup.options)) return table(game.restart());
+    if (how === 'restart') { game.abandon(); setup(); return complain(`You now need at least ${minFor(game.setup.options)} players.`); }      // saved when two could play
     if (how === 'pause') game.pause?.(); else if (game.kind === 'online') game.leave(); else game.abandon();
     how === 'leave' ? setup() : title();
   } });

@@ -111,7 +111,7 @@ try {
   if (part('camp')) {
   // 1b. the same with the expansion, where a landing may ask several people in turn to give up a city
   const camp = await newPage('camp');
-  await toSetup(camp); await camp.click('text=One screen'); await camp.click('.numbers label:nth-child(2)'); await camp.click('.choice:has-text("King\'s Revenge")'); await camp.click('text=Claim the island');
+  await toSetup(camp); await camp.click('text=One screen'); await camp.click('.numbers label:nth-child(1)'); await camp.click('.choice:has-text("King\'s Revenge")'); await camp.click('text=Claim the island');
   await playAll([camp]); await wait(300); const end = await camp.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return { landings: s.raid.landings, options: s.options, medals: s.players.map(p => p.medals) }; }); assert.deepEqual(end.options, { raid: true, fortune: false }); assert.ok(end.landings > 0);
   await camp.screenshot({ path: `${SHOTS}/camp-victory.png` }); console.log('ok  pass-and-play game with the expansion finished:', JSON.stringify(end), JSON.stringify(await stats([camp])));
   }
@@ -119,8 +119,8 @@ try {
   if (part('six')) {
   // 1c. six peasants on the bigger island, two of them acting in every turn
   const crowd = await newPage('crowd');
-  await toSetup(crowd); await crowd.click('text=One screen'); await crowd.click('.numbers label:nth-child(5)'); assert.equal(await crowd.locator('.names input').count(), 6); await crowd.click('.choice:has-text("King\'s Revenge")'); assert.equal(await crowd.locator('.numbers label').count(), 3, 'the expansion is for 2 to 4'); assert.equal(await crowd.locator('.names input').count(), 4);
-  await crowd.click('.choice:has-text("Base game")'); await crowd.click('.numbers label:nth-child(5)'); await crowd.click('text=Claim the island');
+  await toSetup(crowd); await crowd.click('text=One screen'); assert.deepEqual(await crowd.locator('.numbers label').allTextContents(), ['3', '4', '5', '6']); await crowd.click('.numbers label:nth-child(4)'); assert.equal(await crowd.locator('.names input').count(), 6); await crowd.click('.choice:has-text("King\'s Revenge")'); assert.equal(await crowd.locator('.numbers label').count(), 2, 'the expansion is for 3 or 4'); assert.equal(await crowd.locator('.names input').count(), 4);
+  await crowd.click('.choice:has-text("Base game")'); await crowd.click('.numbers label:nth-child(4)'); await crowd.click('text=Claim the island');
   let six = 0; await playAll([crowd], { until: async () => ++six === 300 && !await crowd.screenshot({ path: `${SHOTS}/six.png` }) }); await wait(300); const big = await crowd.evaluate(() => { const s = JSON.parse(localStorage.getItem('tpg.local')).state; return { map: s.map, n: s.players.length, turns: s.turnNo, winner: s.players[s.winner].colour, half: s.pair.half }; }); assert.equal(big.map, 'big'); assert.equal(big.n, 6);
   const out = await crowd.evaluate(() => window.__soldOut); if (out) console.log('    bank sold out:', JSON.stringify(out));
   console.log('ok  six-player game finished:', JSON.stringify(big), JSON.stringify(await stats([crowd])));
@@ -174,6 +174,10 @@ try {
     await live.mouse.move(600, 300); await wait(350); assert.deepEqual(await lie(), before);
   }
   console.log('ok  names fit on their tags, and two or more named sheep move apart');
+  // a game for two, saved before three became the minimum: starting it again leads back to the setup page
+  await live.evaluate(() => { const g = JSON.parse(localStorage.getItem('tpg.local')); g.setup.players.length = 2; localStorage.setItem('tpg.local', JSON.stringify(g)); localStorage.setItem('tpg.setup', JSON.stringify({ ...JSON.parse(localStorage.getItem('tpg.setup')), count: 2, max: 2 })); });
+  await live.reload(); await live.click('text=Hear the proclamation'); await live.click('text=SKIP'); await live.click('text=PLAY'); await live.click('text=Resume:'); await live.waitForSelector('[data-stack=sheep]'); await live.click('button:has-text("Menu")'); await live.click('button:has-text("Restart the")'); await live.click('dialog button.primary:has-text("Restart")');
+  await live.waitForSelector('text=You now need at least 3 players.'); assert.equal(await live.locator('.numbers input:checked + span').textContent(), '3'); console.log('ok  an old game for two restarts on the setup page, with three players');
   }
 
   if (part('online')) {
@@ -211,7 +215,7 @@ try {
   if (part('solo')) {
   // 1. one screen, four peasants
   const solo = await newPage('solo');
-  await toSetup(solo); await solo.click('text=One screen'); await solo.click('.numbers label:nth-child(3)'); await solo.click('text=Claim the island');
+  await toSetup(solo); await solo.click('text=One screen'); await solo.click('.numbers label:nth-child(2)'); await solo.click('text=Claim the island');
   await playAll([solo]); await wait(300); await solo.screenshot({ path: `${SHOTS}/local-victory.png` });
   await solo.fill('.sheepform input', 'Shaun'); await solo.click('text=Name her'); assert.match(await solo.textContent('.sheepform'), /Shaun joins/);
   console.log('ok  pass-and-play game finished:', await solo.textContent('.victory h2'), JSON.stringify(await stats([solo])));

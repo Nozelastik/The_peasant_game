@@ -56,7 +56,7 @@ export function setupScreen(app, { start, back, code }) {
     if (tab === 'create') {
       kids.push(choice('Where', where, [['online', 'Online', 'Friends join with a code'], ['local', 'One screen', 'Pass and play, works offline']], v => { where = v; }));
       if (where === 'online') kids.push(field('Your name', input('name', 20, { placeholder: DEFAULT_NAMES[0], autocomplete: 'nickname' })), field('Room name', input('room', 30)));
-      kids.push(heading('The game'), choice('Game', online.sea ? 'sea' : online.raid ? 'raid' : 'base', [['base', 'Base game', 'Roads, settlements, cities, a robber. 2 to 6 players.'], ['raid', RAID.name, RAID.blurb], ['sea', SEA.name, `${SEA.blurb} 3 or 4 players.`]],
+      kids.push(heading('The game'), choice('Game', online.sea ? 'sea' : online.raid ? 'raid' : 'base', [['base', 'Base game', 'Roads, settlements, cities, a robber. 3 to 6 players.'], ['raid', RAID.name, RAID.blurb], ['sea', SEA.name, `${SEA.blurb} 3 or 4 players.`]],
         v => { online.sea = v === 'sea' ? 'world' : undefined; online.raid = v === 'raid'; online.fortune = v === 'base'; online.house ||= Object.fromEntries(SEA_HOUSE.map(k => [k, k !== 'suburbs'])); online.max = fit(online.max); count = fit(count); }));
       if (online.sea) kids.push(heading('Where to?'), choice('Voyage', online.sea, Object.entries(SCENARIOS).map(([k, x]) => [k, x.name, `${x.blurb} ${x.points} VP.`]), v => { online.sea = v; }));
       const many = where === 'online' ? online.max : count, faces = coloursFor(many);
@@ -114,7 +114,7 @@ export function lobbyScreen(app, game, { play, leave }) {
       me && !lots && h('div.colours', { role: 'group', 'aria-label': 'Your colour' }, coloursFor(room.max).map(c => { const taken = room.players.some(p => p !== me && p.colour === c); return h('button', { type: 'button', disabled: taken, title: taken ? 'Taken' : c, 'aria-label': c, 'aria-pressed': String(me.colour === c), style: paint(c), onclick: () => game.send({ type: 'colour', colour: c }) }); })),
       h('div.popup-actions', h('button' + (me?.ready ? '.plain' : '.primary'), { type: 'button', onclick: () => game.send({ type: 'ready', ready: !me.ready }) }, me?.ready ? 'Wait, not ready' : 'I am ready'),
         host && h('button.primary', { type: 'button', disabled: !all, onclick: () => game.send({ type: 'start' }) }, 'Start the game'), h('button.plain', { type: 'button', onclick: leave }, 'Leave the room')),
-      h('p.small', host ? (all ? lots ? 'Colours and turn order are drawn by lot when you start.' : 'Turn order is drawn by lot when you start.' : `You can start once at least ${minFor(room.options) === 3 ? 'three' : 'two'} peasants are here and everyone is ready.`) : 'The host starts the game once everyone is ready.'));
+      h('p.small', host ? (all ? lots ? 'Colours and turn order are drawn by lot when you start.' : 'Turn order is drawn by lot when you start.' : `You can start once at least ${minFor(room.options)} peasants are here and everyone is ready.`) : 'The host starts the game once everyone is ready.'));
   }
   game.onroom = draw; game.onerror = complain; game.onlink = ok => { if (!ok) toast('Connection lost. Getting back in…', { toast: 1, bad: true }); };
   game.room ? draw(game.room) : wait();

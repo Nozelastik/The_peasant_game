@@ -87,7 +87,7 @@ export class Room extends DurableObject {
       return { code: d.code, token: same.token };
     }
     if (d.status !== 'lobby') return { error: 'That game has already started. To take back your seat, enter the same name you used before.' };
-    if (d.players.length >= d.max) return { error: 'That room is full.' };
+    if (d.players.length >= Math.max(d.max, minFor(d.options))) return { error: 'That room is full.' };
     return this.seat(name);
   }
   async seat(name) {
@@ -203,7 +203,7 @@ const MESSAGES = {
     const d = this.data;
     hostOnly(this, me);
     if (d.status !== 'lobby') return;
-    if (d.players.length < minFor(d.options)) throw new RuleError(`You need at least ${minFor(d.options) === 3 ? 'three' : 'two'} peasants.`);
+    if (d.players.length < minFor(d.options)) throw new RuleError(`You need at least ${minFor(d.options)} peasants.`);
     if (d.players.some(p => !p.ready)) throw new RuleError('Not everyone is ready.');
     d.players = shuffle(d.players, secureRandom);          // draw lots for turn order
     const flock = (await this.env.FLOCK.getByName('all').list()).map(x => x.name);

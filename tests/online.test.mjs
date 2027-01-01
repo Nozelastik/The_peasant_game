@@ -53,7 +53,7 @@ async function play(cs, rng, stop, style) {
 
 test('rooms: bad codes, full rooms, duplicate names, ready check, host only', async () => {
   assert.match((await post('/api/rooms/ZZZZZZ/join', { name: 'x' })).error, /No room/);
-  const cs = await table(2);
+  const cs = await table(3);
   assert.match((await post(`/api/rooms/${cs[0].seat.code}/join`, { name: 'Late' })).error, /full/);
   assert.match((await post(`/api/rooms/${cs[0].seat.code}/join`, { name: 'p1' })).error, /already has that name/);
   cs[1].send({ type: 'start' }); await until(() => cs[1].errors.length); assert.match(cs[1].errors[0], /host/);
@@ -100,7 +100,8 @@ test('six players online: two new colours, two of them act in every turn; the ex
   c.send({ type: 'colour', colour: 'purple' }); await wait(200); assert.notEqual(c.room.players[0].colour, 'purple'); c.close();
 });
 test('A Sailor\'s Tale online: three to start, hidden tiles stay hidden, whole games', async () => {
-  const two = await table(2, 'peasant', { sea: 'shores' }); two.forEach(c => c.send({ type: 'ready', ready: true })); await until(() => two[0].room.players.every(p => p.ready)); two[0].send({ type: 'start' }); await until(() => two[0].errors.length); assert.match(two[0].errors[0], /three/); two.forEach(c => c.close());
+  const two = await table(2, 'peasant', { sea: 'shores' }); two.forEach(c => c.send({ type: 'ready', ready: true })); await until(() => two[0].room.players.every(p => p.ready)); two[0].send({ type: 'start' }); await until(() => two[0].errors.length); assert.match(two[0].errors[0], /at least 3/); two.forEach(c => c.close());
+  const pair = await table(2, 'peasant', {}); pair.forEach(c => c.send({ type: 'ready', ready: true })); await until(() => pair[0].room.players.every(p => p.ready)); pair[0].send({ type: 'start' }); await until(() => pair[0].errors.length); assert.match(pair[0].errors[0], /at least 3/); pair.forEach(c => c.close());      // the base game too
   const cs = await begin(await table(3, 'peasant', { sea: 'fog', raid: true })); assert.deepEqual(cs[0].room.options, { raid: false, fortune: false, sea: 'fog' }); assert.equal(cs[0].room.max, 3); const spy = () => cs.forEach(c => { const v = JSON.stringify(c.view); assert.ok(!v.includes('secret')); });
   await play(cs, seeded(5), v => { spy(); return false; }); assert.equal(cs[0].view.phase, 'over'); assert.deepEqual(cs[0].view.hexes, cs[1].view.hexes); cs.forEach(c => c.close());
   const nw = await begin(await table(4, 'peasant', { sea: 'world', fortune: true, house: { doubles: true, extortion: true, roadAmendment: true } })); assert.equal(nw[0].room.mode, 'knight'); assert.deepEqual(Object.values(nw[0].room.options.house).filter(Boolean).length, 3); assert.ok(nw[0].room.options.fortune); assert.equal(nw[0].view.phase, 'setupPort'); assert.ok(nw[0].view.nextPort && !nw[0].view.portStack); await play(nw, seeded(6), v => v.turnNo > 60); assert.equal(nw[0].view.ports.length, 10); nw.forEach(c => c.close());
